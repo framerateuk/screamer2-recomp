@@ -120,7 +120,7 @@ impl Default for Settings {
             crt_recent: Vec::new(),
             crt_params: BTreeMap::new(),
         };
-        if crate::SCREAMER2 { screamer2_defaults(s) } else { s }
+        screamer2_defaults(s)
     }
 }
 
@@ -424,7 +424,7 @@ impl Settings {
             on_off(p.compensate_game_dead_zone),
             self.crt_ini(true),
         );
-        if crate::SCREAMER2 { screamer2_header(&ini) } else { ini }
+        screamer2_header(&ini)
     }
 
     /// Settings written by the previous version with its default controller layout (Y / X
