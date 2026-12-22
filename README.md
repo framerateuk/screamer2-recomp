@@ -99,6 +99,9 @@ Switch and other controllers that aren't XInput need one of these to appear as o
 Connect the controller before you start the game. On the Steam Deck the built-in controls work as
 they are.
 
+**Entering your name without a keyboard** (Steam Deck or controller): on the name screen, **Up** and
+**Down** on the D-pad move the cursor left and right. **A** is Enter.
+
 ## Known limits
 
 - The visibility at the 300 % draw distance is much better than the original's but not
