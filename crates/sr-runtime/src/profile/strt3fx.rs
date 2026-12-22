@@ -378,8 +378,6 @@ fn rally_extras(m: &mut Machine) -> Result<(), String> {
     { let r = crate::native::polygons::install(m); m.soft("native::polygons::install", r)?; }
     let dd = std::env::var("SR_DRAW_DISTANCE").ok().and_then(|v| v.parse().ok()).unwrap_or(m.options.draw_distance);
     { let r = crate::widescreen::install_draw_distance(m, dd); m.soft("widescreen::install_draw_distance", r)?; }
-    let unlock = m.options.unlock_all;
-    { let r = crate::unlock::install(m, unlock); m.soft("unlock::install", r)?; }
     // the visibility editor's game window (`--vis-editor` only; nothing installed otherwise)
     { let r = crate::toolmode::install(m); m.soft("toolmode::install", r)?; }
     // interpolated frames: the main camera of each frame is taken when the HUD starts
@@ -397,7 +395,6 @@ fn rally_extras(m: &mut Machine) -> Result<(), String> {
     // end of the race timer's tick wait (4f78e: call 504dc): the game starts its frame
     m.install_observer("frame start (interpolation)", 0x4f793, |m, _f, tramp| {
         m.interp.work_start = Some(std::time::Instant::now());
-        crate::autopilot::tick(m);
         crate::toolmode::race_frame(m);
         crate::conditions::race_frame(m);
         crate::interp::log_objects(m);

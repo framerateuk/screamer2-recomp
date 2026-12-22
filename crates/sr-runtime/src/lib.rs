@@ -9,7 +9,6 @@
 //! the single [`Machine`], which is only touched on that thread (from the trap handler and
 //! from hooks). Other host threads talk to it through explicit shared state.
 
-pub mod autopilot;
 pub mod camera;
 pub mod cdaudio;
 /// The race's condition (day, night, fog) on demand.
@@ -43,7 +42,6 @@ pub mod time;
 pub mod toolmode;
 pub mod trap;
 pub mod ui2d;
-pub mod unlock;
 pub mod vfs;
 pub mod view;
 pub mod visedit;
@@ -111,15 +109,12 @@ pub struct Machine {
     pub digi: sos_digi::Digi,
     pub widescreen: widescreen::Widescreen,
     pub options: GameOptions,
-    pub unlock: unlock::Unlock,
     /// Highest detail level for every object (`lod`).
     pub lod: lod::Lod,
     /// The extended visibility lists (`visibility`).
     pub visibility: visibility::Visibility,
     /// The game's 2D pictures before the 480-line stretch (`ui2d`).
     pub ui2d: ui2d::Ui2d,
-    /// The AI drives the player's car (`autopilot`).
-    pub autopilot: autopilot::Autopilot,
     /// Controller vibration from the player's car (`rumble`).
     pub rumble: rumble::Rumble,
     /// Kinds of the 3D objects by instance (`depth`).
@@ -495,8 +490,6 @@ pub struct Config {
 pub struct GameOptions {
     /// Far-plane distance in percent of the game's own (100 = original, up to 300).
     pub draw_distance: u32,
-    /// All tracks and cars selectable (saved progress unchanged).
-    pub unlock_all: bool,
     /// Draw interpolated frames between the game's own (more than its simulation steps).
     pub interpolate: bool,
     /// Presented frames per second limit with VSync off (0 = none).
@@ -505,7 +498,7 @@ pub struct GameOptions {
 
 impl Default for GameOptions {
     fn default() -> Self {
-        GameOptions { draw_distance: 100, unlock_all: false, interpolate: false, fps_cap: 0 }
+        GameOptions { draw_distance: 100, interpolate: false, fps_cap: 0 }
     }
 }
 
@@ -580,11 +573,9 @@ pub fn boot(mut cfg: Config) -> Result<u32, String> {
         cd: cdaudio::CdAudio::new(disc, cfg.audio.clone()),
         digi: sos_digi::Digi::new(cfg.audio.clone()),
         options: cfg.options.clone(),
-        unlock: unlock::Unlock::default(),
         lod: lod::Lod::default(),
         visibility: visibility::Visibility::default(),
         ui2d: ui2d::Ui2d::default(),
-        autopilot: autopilot::Autopilot::default(),
         rumble: rumble::Rumble::default(),
         kinds: depth::Kinds::default(),
         interp: interp::Interp::default(),

@@ -1172,7 +1172,7 @@ const MODE: u32 = 0x1436dc;
 const MODE_ATTRACT: u32 = 0x80;
 const PLAYER1: u32 = 0x1436d4;
 const CARS: u32 = 0x1296c8;
-const CAR_SIZE: u32 = 0xcc8;
+const CAR_SIZE: u32 = crate::profile::CAR_RECORD_SIZE;
 const CAR_POS: u32 = 0x52c;
 
 /// The player's car record position, `None` in the attract mode or without a player.

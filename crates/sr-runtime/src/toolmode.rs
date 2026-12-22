@@ -38,7 +38,7 @@ use crate::hooks::HookResult;
 use crate::mem;
 
 const CARS: u32 = 0x1296c8;
-const CAR_SIZE: u32 = 0xcc8;
+const CAR_SIZE: u32 = crate::profile::CAR_RECORD_SIZE;
 /// Index of player 1's car record.
 const PLAYER1: u32 = 0x1436d4;
 /// Cars in the race.
@@ -110,8 +110,7 @@ pub fn install(m: &mut Machine) -> Result<(), String> {
         &[0x89, 0x04, 0x8d, table[0], table[1], table[2], table[3]],
         leader_time,
     )?;
-    // `call 3b934` (relative, e8 03 a4 ff ff) -> five nops; the routine itself carries the
-    // unlock option's observer (`crate::unlock`)
+    // `call 3b934` (relative, e8 03 a4 ff ff) -> five nops
     m.patch("saved game (tool mode)", SAVE_PROGRESS_CALL, &[0xe8, 0x03, 0xa4, 0xff, 0xff], &[0x90; 5])?;
     crate::info!("tool mode: one car, free laps, no race end");
     Ok(())
@@ -207,10 +206,10 @@ fn log_frame(m: &Machine) {
     let car = CARS + idx.min(7) * CAR_SIZE;
     let i = |off: u32| rd(m, car + off) as i32;
     let fl = |off: u32| f32::from_bits(rd(m, car + off));
-    let splits: Vec<String> = (0..10).map(|k| format!("{:.2}", fl(0xc48 + 4 * k))).collect();
+    let splits: Vec<String> = (0..10).map(|k| format!("{:.2}", fl(0xc44 + 4 * k))).collect();
     // fields: frame; set-up; player 1's car: flags (+4Ch), position in the race (+C30h),
     // laps (+4A8h, best +4ACh), sectors (+4B0h, best +4B4h), progress (+4B8h..+4C0h), race
-    // time, lap time, best lap (+C3Ch..+C44h), split times (+C48h..), position (+52Ch),
+    // time, lap time, best lap (+C38h..+C40h), split times (+C44h..), position (+52Ch),
     // bindings (+B4h, 0 = driven by the AI), speed (+500h); the word after the leader's
     // sector times and the first road kind's grip (must not change)
     let _ = writeln!(
@@ -231,9 +230,9 @@ fn log_frame(m: &Machine) {
         fl(0x4b8),
         fl(0x4bc),
         fl(0x4c0),
+        fl(0xc38),
         fl(0xc3c),
         fl(0xc40),
-        fl(0xc44),
         splits.join(","),
         fl(0x52c),
         fl(0x530),

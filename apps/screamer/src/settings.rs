@@ -53,7 +53,7 @@ pub struct Settings {
     /// World visibility: 0 the game's lists, 1 extended.
     pub visibility: u8,
     /// The world drawn by the Claude Renderer (the native renderer) instead of the game's
-    /// Glide drawing (`graphics.renderer = claude`, the default; `glide`: as in 1997).
+    /// Glide drawing (`graphics.renderer = claude`, the default; `glide`: as the original).
     pub native_renderer: bool,
     /// Native renderer: the chase cameras kept in front of walls (`graphics.camera_collision`,
     /// on by default; only the drawn camera changes).
@@ -65,12 +65,6 @@ pub struct Settings {
     pub original_mixing: bool,
     pub input: InputMode,
     pub menu_buttons: bool,
-    pub unlock_all: bool,
-    /// The races' condition (`gameplay.conditions`): 0 the game's choice (night and fog in
-    /// some championship stages), 1 day, 2 night, 3 fog, 4 no fog (`sr_runtime::conditions`).
-    pub conditions: u8,
-    /// Simulation steps per second (25, 33 or 50).
-    pub simulation_rate: u32,
     pub pad: PadSettings,
     /// CRT emulation (`[crt]`): the CRT tab's options; `crt.params` holds the chosen
     /// preset's changed parameters (filled from `crt_params` when used).
@@ -111,9 +105,6 @@ impl Default for Settings {
             original_mixing: true,
             input: InputMode::Auto,
             menu_buttons: true,
-            unlock_all: false,
-            conditions: 0,
-            simulation_rate: 33,
             pad: PadSettings::default(),
             crt: sr_crt::CrtSettings::default(),
             crt_favorites: Vec::new(),
@@ -305,7 +296,7 @@ impl Settings {
              ; with vsync off: at most this many frames per second (0 = no limit)\n\
              fps_cap = {}\n\
              ; on: overlapping surfaces are resolved per pixel (depth buffer); off: the game's own\n\
-             ; polygon sorting decides what is in front (as in 1997, with its occasional errors)\n\
+             ; polygon sorting decides what is in front (as the original, with its occasional errors)\n\
              depth_buffer = {}\n\
              ; frame rate counter in the bottom-left corner\n\
              show_fps = {}\n\
@@ -313,14 +304,14 @@ impl Settings {
              ; game lowers the detail with distance (its track sections show cracks where levels meet)\n\
              detail = {}\n\
              ; on: 3D vertices at their exact positions; off: rounded to the game's 640 x 400 grid as in\n\
-             ; 1997 (at high resolutions polygons then wobble and seams open between them)\n\
+             ; the original (at high resolutions polygons then wobble and seams open between them)\n\
              precise_geometry = {}\n\
              ; what of the world is drawn: extended (everything the game shows from any part of the track\n\
-             ; in view; default) or original (the game's hand-made lists exactly, as in 1997: objects pop\n\
+             ; in view; default) or original (the game's hand-made lists exactly: objects pop\n\
              ; up where the lists end)\n\
              visibility = {}\n\
              ; claude: the Claude Renderer draws the world from the game's data (default); glide: the game\n\
-             ; draws it as in 1997. Applies from the next race\n\
+             ; draws it as it always did. Applies from the next race\n\
              renderer = {}\n\
              ; Claude Renderer: the chase cameras stay in front of walls instead of cutting through them\n\
              camera_collision = {}\n\
@@ -330,7 +321,7 @@ impl Settings {
              master_volume = {}\n\
              music_volume = {}\n\
              sfx_volume = {}\n\
-             ; sound effects: original (mixed at 11025 Hz like the 1997 sound driver) or full (44.1 kHz)\n\
+             ; sound effects: original (mixed at 11025 Hz like the game's own sound driver) or full (44.1 kHz)\n\
              mixing = {}\n\
              \n\
              [controls]\n\
@@ -341,16 +332,6 @@ impl Settings {
              menu_buttons = {}\n\
              ; controller vibration in races (impacts, landings, the road surface): off, low, medium or high\n\
              vibration = {}\n\
-             \n\
-             [gameplay]\n\
-             ; all tracks and cars selectable; your saved progress is not changed\n\
-             unlock_all = {}\n\
-             ; races at night or in fog: game (as the game chooses: some championship stages), day, night\n\
-             ; or fog on every race; no_fog keeps the original time of day and clears fog\n\
-             conditions = {}\n\
-             ; simulation steps per second: 33 (as 1997 hardware ran the game; default), 50 or 25. The car\n\
-             ; physics depends on it (at 50 cars slide more); the picture stays smooth at any rate\n\
-             simulation_rate = {}\n\
              \n\
              [controller]\n\
              ; inputs: LX LY RX RY (stick axes), LX+ LX- LY+ ... (half axes), LT RT (triggers),\n\
@@ -364,8 +345,6 @@ impl Settings {
              camera = {}\n\
              ; rear-view mirror on / off (on the keyboard: M)\n\
              mirror = {}\n\
-             ; the game's AI drives your car (on the keyboard: Tab)\n\
-             autopilot = {}\n\
              ; dead zones in percent of travel\n\
              steer_dead_zone = {}\n\
              trigger_dead_zone = {}\n\
@@ -405,9 +384,6 @@ impl Settings {
             if self.original_mixing { "original" } else { "full" },
             on_off(self.menu_buttons),
             p.vibration.key(),
-            on_off(self.unlock_all),
-            ["game", "day", "night", "fog", "no_fog"][self.conditions.min(sr_runtime::conditions::NO_FOG) as usize],
-            self.simulation_rate,
             sources(&p.steer),
             sources(&p.accelerate),
             sources(&p.brake),
@@ -415,7 +391,6 @@ impl Settings {
             sources(&p.gear_down),
             sources(&p.camera),
             sources(&p.mirror),
-            sources(&p.autopilot),
             pct(p.steer_dead_zone),
             pct(p.trigger_dead_zone),
             pct(p.steer_sensitivity),
@@ -527,7 +502,6 @@ impl Settings {
                 "graphics.interpolate" => flag().map(|b| s.interpolate = b).is_some(),
                 "graphics.fps_cap" => num(0.0, 1000.0).map(|x| s.fps_cap = x as u32).is_some(),
                 "graphics.depth_buffer" => flag().map(|b| s.depth_buffer = b).is_some(),
-                "gameplay.simulation_rate" => num(20.0, 60.0).map(|x| s.simulation_rate = x as u32).is_some(),
                 "graphics.show_fps" => flag().map(|b| s.show_fps = b).is_some(),
                 "graphics.detail" => match v.to_ascii_lowercase().as_str() {
                     "maximum" | "max" | "high" => Some(true),
@@ -574,18 +548,9 @@ impl Settings {
                 .is_some(),
                 "controls.menu_buttons" => flag().map(|b| s.menu_buttons = b).is_some(),
                 "controls.vibration" => sr_input::rumble::Level::parse(v).map(|l| p.vibration = l).is_some(),
-                "gameplay.unlock_all" => flag().map(|b| s.unlock_all = b).is_some(),
-                "gameplay.conditions" => match v.to_ascii_lowercase().as_str() {
-                    "game" | "auto" => Some(0),
-                    "day" => Some(1),
-                    "night" => Some(2),
-                    "fog" => Some(3),
-                    "no_fog" => Some(sr_runtime::conditions::NO_FOG),
-                    _ => None,
-                }
-                .map(|x| s.conditions = x)
-                .is_some(),
-                "controller.steer" | "controller.accelerate" | "controller.brake" | "controller.gear_up" | "controller.gear_down" | "controller.camera" | "controller.mirror" | "controller.autopilot" => {
+                // earlier versions: Screamer Rally's gameplay options, never Screamer 2's
+                "gameplay.unlock_all" | "gameplay.conditions" | "gameplay.simulation_rate" | "controller.autopilot" => true,
+                "controller.steer" | "controller.accelerate" | "controller.brake" | "controller.gear_up" | "controller.gear_down" | "controller.camera" | "controller.mirror" => {
                     match parse_sources(v) {
                         Ok(list) => {
                             let slot = match key.as_str() {
@@ -595,7 +560,6 @@ impl Settings {
                                 "controller.gear_up" => &mut p.gear_up,
                                 "controller.camera" => &mut p.camera,
                                 "controller.mirror" => &mut p.mirror,
-                                "controller.autopilot" => &mut p.autopilot,
                                 _ => &mut p.gear_down,
                             };
                             *slot = list;
@@ -746,6 +710,17 @@ mod tests {
         assert_eq!(s.game, None);
         assert_eq!(s.earlier_games, [Path::new("D:\\en\\srally.cue"), Path::new("C:\\cd\\Screamer Rally.mds")]);
         assert!(!s.to_ini().lines().any(|l| l.starts_with("disc") || l.starts_with("language")));
+    }
+
+    #[test]
+    fn rally_gameplay_options_dropped() {
+        // files of earlier versions: read without warnings, ignored, not written back
+        let (s, warn) = Settings::parse("[gameplay]\nunlock_all = on\nconditions = night\nsimulation_rate = 50\n[controller]\nautopilot = LS\n");
+        assert!(warn.is_empty(), "{warn:?}");
+        assert_eq!(s.to_ini(), Settings::default().to_ini());
+        for word in ["gameplay", "unlock_all", "conditions", "simulation_rate", "autopilot", "Rally", "1997"] {
+            assert!(!s.to_ini().contains(word), "{word}");
+        }
     }
 
     #[test]

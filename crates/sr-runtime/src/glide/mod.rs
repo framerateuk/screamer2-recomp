@@ -1146,7 +1146,6 @@ pub fn call(m: &mut Machine, f: &mut HookFrame, index: u32) -> HookResult {
                 scheduler.cooperative_frame();
             }
         }
-        crate::unlock::tick(m);
         let frame = m.glide.as_ref().map_or(0, |g| g.frames);
         crate::debug_peek(m, frame);
         crate::stop_point(m);

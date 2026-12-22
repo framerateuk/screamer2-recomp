@@ -41,3 +41,8 @@ pub static PROFILES: &[Profile] = &[
 pub fn find(sha256: &str) -> Option<&'static Profile> {
     PROFILES.iter().find(|p| p.sha256 == sha256)
 }
+
+/// A car record's size in Screamer 2 (Rally's is CC8h). Its fields are at Rally's offsets up to +C30h
+/// and 4 bytes earlier from +C3Ch on (race times, engine speed, gear): found by pairing the two programs'
+/// instructions; the size is in the view keys' routine (`23b39`: car * 3 << 6, plus 16 times that).
+pub const CAR_RECORD_SIZE: u32 = 0xcc0;

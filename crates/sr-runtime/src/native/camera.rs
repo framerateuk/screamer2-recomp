@@ -78,7 +78,7 @@ const CAMERA_CAR: u32 = 0xadc;
 /// Car records (`1296c8h + n * CC8h`); record n's car is the n-th `auto*` entry of the
 /// scene table (verified in the attract race, where the camera changes cars).
 const CARS: u32 = 0x1296c8;
-const CAR_RECORD: u32 = 0xcc8;
+const CAR_RECORD: u32 = crate::profile::CAR_RECORD_SIZE;
 const SCENE: u32 = 0x12f860;
 const SCENE_ENTRY: u32 = 28;
 

@@ -136,7 +136,7 @@ pub fn build(s: &Settings, crt: &sr_crt::SharedCrt) -> Menu {
                     },
                     "Nearest keeps the original texels crisp at any resolution.",
                 )),
-                advanced("Rarely changed: how overlaps and vertex positions are worked out (the 1997 way or exact)."),
+                advanced("Rarely changed: how overlaps and vertex positions are worked out (the original way or exact)."),
                 sub(choice(
                     "depth",
                     "Hidden surfaces",
@@ -208,7 +208,7 @@ pub fn build(s: &Settings, crt: &sr_crt::SharedCrt) -> Menu {
                     "Sound effect mixing",
                     &["Original (11 kHz)", "Full rate (44.1 kHz)"],
                     (!s.original_mixing) as usize,
-                    "Original: mixed at 11025 Hz like the 1997 sound driver. Full: smoother pitch changes.",
+                    "Original: mixed at 11025 Hz like the game's own sound driver. Full: smoother pitch changes.",
                 )),
             ],
         },
@@ -253,51 +253,6 @@ pub fn build(s: &Settings, crt: &sr_crt::SharedCrt) -> Menu {
                 top(choice("pedal_curve", "Pedal response", CURVE_NAMES, curve_index(p.pedal_curve), "Higher = finer control at light throttle and brake.")),
             ],
         },
-        Tab {
-            title: "Gameplay".into(),
-            page: 0,
-            rows: vec![
-                section("Game"),
-                top(choice(
-                    "unlock_all",
-                    "Unlock all content",
-                    ON_OFF,
-                    s.unlock_all as usize,
-                    "All tracks, championships and the bonus car. Your saved progress is not changed.",
-                )),
-                top(choice(
-                    "conditions",
-                    "Race conditions",
-                    &["Game's choice", "Day", "Night", "Fog", "No fog"],
-                    s.conditions.min(sr_runtime::conditions::NO_FOG) as usize,
-                    "No fog clears foggy stages and keeps night races dark. Changes apply mid-race.",
-                )),
-                section("Driving"),
-                top(choice(
-                    "autopilot",
-                    "Autopilot",
-                    if sr_runtime::autopilot::locked_off() { &["Off"] } else { ON_OFF },
-                    sr_runtime::autopilot::is_on() as usize,
-                    if sr_runtime::autopilot::locked_off() {
-                        "Manual driving is locked on for this profile."
-                    } else {
-                        "The game's own AI drives your car. Tab or the left stick click switch it at any time."
-                    },
-                )),
-                advanced("Rarely changed: the simulation rate, which the car physics depends on."),
-                sub(choice(
-                    "sim_rate",
-                    "Simulation rate",
-                    &["33 per second (1997)", "50 per second", "25 per second"],
-                    match s.simulation_rate {
-                        0..=27 => 2,
-                        28..=40 => 0,
-                        _ => 1,
-                    },
-                    "The car physics depends on it: at 33, cars handle as on 1997 PCs. The picture stays smooth.",
-                )),
-            ],
-        },
         crate::crt_menu::tab(s, crt),
     ];
     let mut m = Menu::new(tabs);
@@ -308,9 +263,6 @@ pub fn build(s: &Settings, crt: &sr_crt::SharedCrt) -> Menu {
 
 /// Dim the options that have no effect with the current values of the ones they depend on.
 fn update_inactive(menu: &mut Menu) {
-    if let Some(i) = menu.item_mut("autopilot") {
-        i.inactive = sr_runtime::autopilot::locked_off();
-    }
     // the limit paces interpolated frames only (`interp` and `native::menus` read it then)
     let interpolated = index(menu, "frame_rate") == 1;
     // in 4:3 the picture is pillarboxed: there is no width for the menus' scenes to fill
@@ -450,21 +402,6 @@ pub fn apply(ctx: &Context, menu: &mut Menu) {
             "pedal_curve" => s.pad.pedal_curve = CURVES[index(menu, id).min(CURVES.len() - 1)],
             "compensate" => s.pad.compensate_game_dead_zone = index(menu, id) == 1,
             "vibration" => s.pad.vibration = sr_input::rumble::Level::ALL[index(menu, id).min(3)],
-            "sim_rate" => {
-                s.simulation_rate = [33, 50, 25][index(menu, "sim_rate").min(2)];
-                sr_runtime::pacing::set_rate(s.simulation_rate);
-            }
-            "autopilot" => {
-                sr_runtime::autopilot::set(index(menu, "autopilot") == 1);
-            }
-            "conditions" => {
-                s.conditions = index(menu, "conditions").min(sr_runtime::conditions::NO_FOG as usize) as u8;
-                sr_runtime::conditions::set(s.conditions);
-            }
-            "unlock_all" => {
-                s.unlock_all = index(menu, "unlock_all") == 1;
-                sr_runtime::unlock::set_enabled(s.unlock_all);
-            }
             _ => {}
         }
     }
@@ -503,12 +440,14 @@ mod tests {
         // every option `apply` knows is in the menu
         for id in [
             "mode", "resolution", "wide_menus", "aspect", "render_scale", "filter", "vsync", "frame_rate", "depth", "detail", "visibility", "precise", "renderer", "show_fps", "fps_cap", "master",
-            "music", "sfx", "mixing", "input", "menu_buttons", "steer_dead_zone", "trigger_dead_zone", "steer_sensitivity", "steer_curve", "pedal_curve", "compensate", "sim_rate",
-            "autopilot", "unlock_all", "conditions", "vibration", "camera_collision",
+            "music", "sfx", "mixing", "input", "menu_buttons", "steer_dead_zone", "trigger_dead_zone", "steer_sensitivity", "steer_curve", "pedal_curve", "compensate",
+            "vibration", "camera_collision",
         ] {
             assert!(ids.contains(&id), "{id} missing");
         }
-        assert_eq!(ids.len(), 33);
+        assert_eq!(ids.len(), 29);
+        // Screamer Rally's gameplay options are not Screamer 2's
+        assert!(!m.tabs.iter().any(|t| t.title == "Gameplay"));
         // every tab, every group open, without scrolling at 720p, 1080p and 2160p, 16:9 and 4:3
         for (w, h, scale) in [(1280, 720, 2), (960, 720, 2), (1920, 1080, 2), (1440, 1080, 2), (3840, 2160, 4), (2880, 2160, 4)] {
             let l = Layout::new(&m, w, h);

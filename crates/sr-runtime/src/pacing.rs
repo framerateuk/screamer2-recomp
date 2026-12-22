@@ -34,16 +34,6 @@ pub const MENU_TICKS: u8 = 2;
 pub const MENU_TIMER: u32 = 0x4f6de;
 pub const RACE_TIMER: u32 = 0x4f780;
 
-/// Steps per second -> ticks of the 100 Hz timer per step (25, 33 or 50 per second).
-pub fn set_rate(steps_per_second: u32) {
-    let t = match steps_per_second {
-        0..=27 => 4,
-        28..=40 => 3,
-        _ => 2,
-    };
-    TICKS.store(t, Ordering::Relaxed);
-}
-
 pub fn ticks() -> u8 {
     std::env::var("SR_TICKS").ok().and_then(|v| v.parse::<u8>().ok()).map(|t| {
         TICKS.store(t.clamp(1, 10), Ordering::Relaxed);

@@ -486,7 +486,6 @@ fn main() -> ExitCode {
             audio: None,
             options: sr_runtime::GameOptions {
                 draw_distance: sr_runtime::widescreen::MAX_DRAW_DISTANCE,
-                unlock_all: settings.unlock_all,
                 interpolate: false,
                 fps_cap: settings.fps_cap,
             },
@@ -617,21 +616,6 @@ fn main() -> ExitCode {
                     return;
                 }
             }
-            // Tab or the controller's autopilot input: autopilot on / off (the game does not
-            // use Tab; not passed on). The overlay's item follows.
-            if sc == 0x0f || sc == sr_input::AUTOPILOT_KEY {
-                let on = sr_runtime::autopilot::toggle();
-                if let Some(item) = overlay.lock().unwrap().item_mut("autopilot") {
-                    if let sr_render::overlay::Value::Choice { index, .. } = &mut item.value {
-                        *index = on as usize;
-                    }
-                }
-                log::write(Level::Info, format_args!("autopilot {}", if on { "on" } else { "off" }));
-                return;
-            }
-            if sc == 0x8f || sc == sr_input::AUTOPILOT_KEY | 0x80 {
-                return;
-            }
             // the controller's mirror input: the game's M key, held for a few frames
             if sc == sr_input::MIRROR_KEY {
                 sr_runtime::events::push_scancode(0x32);
@@ -663,9 +647,8 @@ fn main() -> ExitCode {
     }
     sr_render::window::init_dpi();
     sr_runtime::widescreen::MENUS_WIDE.store(settings.wide_menus, std::sync::atomic::Ordering::Relaxed);
-    sr_runtime::pacing::set_rate(settings.simulation_rate);
     sr_runtime::visibility::set_mode(std::env::var("SR_VISIBILITY").ok().and_then(|v| v.parse().ok()).unwrap_or(settings.visibility));
-    sr_runtime::conditions::set(std::env::var("SR_CONDITION").ok().and_then(|v| v.parse().ok()).unwrap_or(settings.conditions));
+    sr_runtime::conditions::set(std::env::var("SR_CONDITION").ok().and_then(|v| v.parse().ok()).unwrap_or(sr_runtime::conditions::GAME));
     sr_runtime::lod::set_forced(std::env::var("SR_DETAIL").map(|v| v != "0").unwrap_or(settings.max_detail));
     sr_runtime::subpixel::set_enabled(std::env::var("SR_PRECISE").map(|v| v != "0").unwrap_or(settings.precise_geometry));
     // graphics.renderer (SR_NATIVE=1 / 0 overrides it; read at each race start)
@@ -774,7 +757,6 @@ fn main() -> ExitCode {
         options: sr_runtime::GameOptions {
             // always the longest: the Claude Renderer and the extended lists draw what is in view
             draw_distance: sr_runtime::widescreen::MAX_DRAW_DISTANCE,
-            unlock_all: settings.unlock_all,
             // SR_INTERP=0 / 1 overrides the setting (diagnostics)
             interpolate: std::env::var("SR_INTERP").map(|v| v != "0").unwrap_or(settings.interpolate),
             fps_cap: settings.fps_cap,

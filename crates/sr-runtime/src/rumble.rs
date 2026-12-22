@@ -28,7 +28,7 @@ const MODE_ATTRACT: u32 = 0x80;
 const PLAYER1: u32 = 0x1436d4;
 /// Car records.
 const CARS: u32 = 0x1296c8;
-const CAR_SIZE: u32 = 0xcc8;
+const CAR_SIZE: u32 = crate::profile::CAR_RECORD_SIZE;
 /// The simulation step, seconds (smoothed; `4f780`).
 const STEP: u32 = 0x1469c4;
 /// The road kinds of the track (`MAPnDAT.DTR`, "ROAD KINDS"): 24h bytes per id.
@@ -71,9 +71,9 @@ const W_ROAD: u32 = 0x5c;
 /// Wheel: sliding beyond its grip (non-zero).
 const W_SLIDE: u32 = 0x60;
 /// Engine speed (rpm, float).
-const RPM: u32 = 0xc7c;
+const RPM: u32 = 0xc78;
 /// Gear.
-const GEAR: u32 = 0xc80;
+const GEAR: u32 = 0xc7c;
 /// Gravity in world units per second squared (measured: a car in the air loses 212.1
 /// units/s of vertical speed per 0.033 s step).
 const GRAVITY: f32 = 6427.0;

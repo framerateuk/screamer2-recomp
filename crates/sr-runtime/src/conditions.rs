@@ -55,7 +55,7 @@ const RACE_CARS: u32 = 0x1435cc;
 const CAR_COUNT: u32 = 0x1435bc;
 /// The car records (`+BF0h`: the car's scene table entry).
 const CARS: u32 = 0x1296c8;
-const CAR_SIZE: u32 = 0xcc8;
+const CAR_SIZE: u32 = crate::profile::CAR_RECORD_SIZE;
 const SCENE: u32 = 0x12f860;
 const MODELS: u32 = 0x147390;
 /// The install path (`SCREAMER.CFG`), the track's map name (`map3` on China).
