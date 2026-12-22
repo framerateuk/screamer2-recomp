@@ -36,7 +36,8 @@ between the two programs.
 - **Widescreen** that shows more at the sides (Hor+), at any aspect ratio.
 - **60 frames a second**: extra frames drawn between the game's 33 steps a second, for smooth
   motion with unchanged physics.
-- **Controllers** (XInput, with vibration), keyboard, or both.
+- **Controllers** (XInput, with vibration; see [Controllers](#controllers) for PlayStation and
+  other pads), keyboard, or both.
 - **The original look** if you want it: switch to the original Glide renderer in the settings
   (F12). Bilinear filtering is on by default, as on a 3dfx Voodoo card.
 - The CD music, from your disc image.
@@ -85,6 +86,18 @@ The first run finds everything by itself. If something is missing, a message say
 
 Settings are kept in `data\settings.ini` next to the program, saves and replays in `data\C\SR`.
 If the game does not start, `logs\runtime.log` says why.
+
+### Controllers
+
+The game needs an **XInput** controller, such as an Xbox pad. PlayStation (DualShock 4, DualSense),
+Switch and other controllers that aren't XInput need one of these to appear as one:
+
+- **Steam Input:** add `Screamer2Recomp.exe` to Steam as a non-Steam game, turn on Steam Input for
+  your controller, and start the game from Steam.
+- **DS4Windows** for PlayStation controllers on Windows.
+
+Connect the controller before you start the game. On the Steam Deck the built-in controls work as
+they are.
 
 ## Known limits
 
