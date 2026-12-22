@@ -4,12 +4,17 @@ fn main() {
     // A large stack reserve keeps Windows from placing the main thread's stack in the bottom
     // megabyte, so the launcher can reserve real conventional memory for the game there.
     println!("cargo:rustc-link-arg-bins=/STACK:33554432");
-    // No address randomisation for the program: Windows loads it at its own base (4 MB),
-    // above the conventional memory region. Randomised, it was sometimes loaded at 20000h
+    // No address randomisation for the program: Windows loads it at its own base. Randomised, it was sometimes loaded at 20000h
     // (the base is chosen per file and boot, so every start of that file got it): over the
     // region the launcher reserves (0C0000h-0FFFFFh), DOS memory fell back to virtual, and
     // the 2D pictures' hooks crashed on the game's sprite tables there (2026-11-23).
     println!("cargo:rustc-link-arg-bins=/DYNAMICBASE:NO");
+    // ...and at 90000h, with a block of padding first in its code (91000h-FFFFFh): DOS memory
+    // (C0000h-FFFFFh) is part of the program's image, which Windows maps before anything else (src/dosmem.rs).
+    println!("cargo:rustc-link-arg-bins=/BASE:0x90000");
+    let order = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("order.txt");
+    std::fs::write(&order, "sr_dos_areas\n").unwrap();
+    println!("cargo:rustc-link-arg-bins=/ORDER:@{}", order.display());
     // The program's icon (Explorer, the taskbar, the windows: `sr_render::window::set_icons`):
     // assets/icon.ico as icon group 1, in a resource file written here (no resource
     // compiler needed) and given to the linker.

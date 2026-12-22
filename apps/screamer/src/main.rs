@@ -17,6 +17,7 @@ use sr_runtime::log::{self, Level};
 
 mod crt_menu;
 mod display;
+mod dosmem;
 mod firstrun;
 mod keyscript;
 mod launcher;
@@ -394,6 +395,8 @@ fn main() -> ExitCode {
     };
     let logs = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("logs"))).unwrap_or_else(|| "logs".into());
     log::init(&logs.join("runtime.log"), args.level);
+    // DOS memory at its true addresses, in the program's image (dosmem.rs)
+    dosmem::open();
     // no game named: Screamer 2 beside the program, if it is there
     if args.folder.is_none() && args.disc.is_none() {
         let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();

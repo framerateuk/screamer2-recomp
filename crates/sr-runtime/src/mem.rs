@@ -24,6 +24,18 @@ pub const FLAT_DS: u16 = 0x2b;
 /// `VirtualAlloc` flag: track writes (GetWriteWatch).
 const MEM_WRITE_WATCH: u32 = 0x0020_0000;
 
+/// Is real DOS memory (`lowmem::REAL_BASE`-`REAL_END`) part of the program's own image, already read-write
+/// (`apps/screamer` src/dosmem.rs)? Then the launcher's reservation is not needed and nothing is committed there.
+static DOS_AREAS_IN_IMAGE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_dos_areas_in_image() {
+    DOS_AREAS_IN_IMAGE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn dos_areas_in_image() -> bool {
+    DOS_AREAS_IN_IMAGE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Allocate committed, zeroed host memory for the guest. `hint` may be 0. Writes are
 /// tracked (`MEM_WRITE_WATCH`) so extra drawn frames can be undone (`interp`).
 pub fn alloc(hint: u32, size: u32, exec: bool) -> Option<u32> {
@@ -363,7 +375,8 @@ impl LoadedImage {
 
 /// Conventional ("DOS") memory.
 ///
-/// Preferred: **real** conventional memory. The launcher starts the game process suspended
+/// Preferred: **real** conventional memory, part of the program's own image
+/// (`dos_areas_in_image`); failing that, the launcher starts the game process suspended
 /// and reserves linear 0C0000h-0FFFFFh before Windows' loader fills the bottom megabyte
 /// (see `apps/screamer`), so DOS blocks get their true linear address `segment * 16` and
 /// the game's flat accesses to them run natively.
@@ -396,6 +409,9 @@ pub mod lowmem {
 
     /// Is the launcher's reservation of the real conventional memory region present?
     pub fn real_region_reserved() -> bool {
+        if super::dos_areas_in_image() {
+            return true;
+        }
         let mut mbi: MEMORY_BASIC_INFORMATION = unsafe { std::mem::zeroed() };
         let ok = unsafe { VirtualQuery(REAL_BASE as usize as *const _, &mut mbi, std::mem::size_of_val(&mbi)) } != 0;
         ok && mbi.State == MEM_RESERVE && mbi.AllocationBase as usize as u32 == REAL_BASE
@@ -423,9 +439,11 @@ pub mod lowmem {
                 }
                 let addr = seg * 16;
                 let size = paras * 16;
-                let p = unsafe { VirtualAlloc(addr as usize as *const _, size as usize, MEM_COMMIT, PAGE_READWRITE) };
-                if p.is_null() {
-                    return None;
+                if !super::dos_areas_in_image() {
+                    let p = unsafe { VirtualAlloc(addr as usize as *const _, size as usize, MEM_COMMIT, PAGE_READWRITE) };
+                    if p.is_null() {
+                        return None;
+                    }
                 }
                 unsafe { std::ptr::write_bytes(addr as usize as *mut u8, 0, size as usize) };
                 self.blocks.insert(seg as u16, (addr, size));
