@@ -758,7 +758,7 @@ fn main() -> ExitCode {
         backend: Some(Box::new(backend)),
         audio: Some(audio),
         options: sr_runtime::GameOptions {
-            // always the longest: the Claude Renderer and the extended lists draw what is in view
+            // always the longest: the Modern Renderer and the extended lists draw what is in view
             draw_distance: sr_runtime::widescreen::MAX_DRAW_DISTANCE,
             // SR_INTERP=0 / 1 overrides the setting (diagnostics)
             interpolate: std::env::var("SR_INTERP").map(|v| v != "0").unwrap_or(settings.interpolate),

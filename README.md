@@ -14,7 +14,7 @@ between the two programs.
 > original CD.
 
 <p align="center">
-  <img src="assets/screenshots/screamer2-ultrawide.jpg" alt="Racing through the woods in 21:9 ultrawide with the Claude Renderer">
+  <img src="assets/screenshots/screamer2-ultrawide.jpg" alt="Racing through the woods in 21:9 ultrawide with the Modern Renderer">
 </p>
 
 <table>
@@ -27,11 +27,11 @@ between the two programs.
     <td align="center"><sub>In the rain on the Steam Deck (16:10)</sub></td>
   </tr>
 </table>
-<p align="center"><sub>Above: 21:9 ultrawide on Windows. All with the Claude Renderer.</sub></p>
+<p align="center"><sub>Above: 21:9 ultrawide on Windows. All with the Modern Renderer.</sub></p>
 
 ## What you get
 
-- **The Claude Renderer**: Rally Recomp's modern Direct3D 11 renderer, with sharp
+- **The Modern Renderer**: Rally Recomp's modern Direct3D 11 renderer, with sharp
   high-resolution 3D, the original's transparency and scenery, and a 300 % draw distance.
 - **Widescreen** that shows more at the sides (Hor+), at any aspect ratio.
 - **60 frames a second**: extra frames drawn between the game's 33 steps a second, for smooth
