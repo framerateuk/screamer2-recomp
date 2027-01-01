@@ -1176,7 +1176,7 @@ const CAR_SIZE: u32 = crate::profile::CAR_RECORD_SIZE;
 const CAR_POS: u32 = 0x52c;
 
 /// The player's car record position, `None` in the attract mode or without a player.
-pub(super) fn player_position(m: &Machine) -> Option<[f64; 3]> {
+fn player_position(m: &Machine) -> Option<[f64; 3]> {
     let l = |a: u32| m.img.link(a);
     if rd32(l(MODE)) & MODE_ATTRACT != 0 {
         return None;
@@ -1593,29 +1593,6 @@ impl Dynamics {
                 c.acc = acc;
             }
         }
-    }
-
-    /// The player's car as the last race view found it (the visibility editor's live data):
-    /// position and angles of its instance at the last step, or on an interpolated frame
-    /// (`extra`) between the last two steps at `alpha` (angles the short way round). `None`:
-    /// no player's car (the attract mode, or not found).
-    pub fn player_car(&self, extra: bool, alpha: Option<f32>) -> Option<([f64; 3], [f64; 3])> {
-        let a = self.player.1?;
-        let cur = self.cur.as_ref()?;
-        let s = cur.insts.get(&a)?;
-        let p = self.prev.as_ref().filter(|p| extra && p.frame + 1 == cur.frame).and_then(|p| p.insts.get(&a));
-        Some(match (p, alpha) {
-            (Some(p), Some(t)) => {
-                let t = t.clamp(0.0, 1.0) as f64;
-                let pos = [0, 1, 2].map(|k| p.pos[k] + (s.pos[k] - p.pos[k]) * t);
-                let angles = [0, 1, 2].map(|k| {
-                    let d = (s.angles[k] - p.angles[k] + 1024.0).rem_euclid(2048.0) - 1024.0;
-                    (p.angles[k] + d * t).rem_euclid(2048.0)
-                });
-                (pos, angles)
-            }
-            _ => (s.pos, s.angles),
-        })
     }
 
     /// Statistics line (with the integration's every 5 s).

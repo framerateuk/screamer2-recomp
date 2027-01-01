@@ -510,12 +510,10 @@ sites in `crates/sr-runtime/src/profile/strt3fx.rs`.
   path to 39d34, reached through a pointer).
 * Pause menu (Esc in a race): Riprendi, Ricomincia, Lettore CD, Esci.
 
-## Race set-up, modes, laps and the race's end (verified 2026-11-22, tool mode)
+## Race set-up, modes, laps and the race's end (verified 2026-11-22)
 
-Found for the visibility editor's game window (`crates/sr-runtime/src/toolmode.rs`,
-`docs/05-visibility-editor.md`). Disassembly in `work/game_dis.txt`; runs with
-`SR_TOOLMODE_LOG` (one line per race frame: the set-up fields and player 1's car record)
-in `work/agents/toolmode/`.
+Found for a developer tool of ScreamerRally-Recomp (its visibility editor, whose races had one
+car and free laps), which this repository no longer has.
 
 * **Menu to race.** The main menu's carousel (Arcade, Campionato, Time Attack,
   Multigiocatore, Impostazioni; LEFT / RIGHT, input routine `41570` turns the frame's key
@@ -575,7 +573,7 @@ in `work/agents/toolmode/`.
   `25ead..26571`); on Rally Italy [139704] reads 0 during the race although its line is
   loaded. `dir` has 21 to 35 straight points per track (handles on the points; +0Ch 0..4:
   the pace notes' arrows), up to 47 000 units off the road; `ost` is empty on these
-  tracks. `sr_runtime::road` reads the `opp` line for the visibility editor.
+  tracks.
 * **Car record progress fields** (1296c8 + n * CC8h): +4A8h laps done (+4ACh most), +4B0h
   fifths of a lap since the start ("sectors", +4B4h most), +4B8h..+4C0h progress along the
   track (+4BCh = lap length * laps + position: the order of the cars), +C30h position in
@@ -588,7 +586,7 @@ in `work/agents/toolmode/`.
   lap: +4A8h, best lap, record [1436e4] (only for a car with bindings, i.e. not while the AI
   or the autopilot drives it, `2db0d`), then **the finish: laps == [143714] and not flag 8**
   at `2dbe8` sets +4Ch |= 3 and +4h = (cars - position) x [120aac], counted down every frame
-  at `26600`). With flag 8 (free laps) no car ever finishes. Verified (tool mode, China,
+  at `26600`). With flag 8 (free laps) no car ever finishes. Verified (one car, China,
   autopilot, 1 300 s): 13 laps, sectors 0..67, the lap's splits cycling through
   +C48h..+C58h (no index past them), the car never flagged.
 * **The leader's sector times** `12ea64` (`2d939: mov [12ea64 + 4 * sectors], time` when
@@ -596,8 +594,7 @@ in `work/agents/toolmode/`.
   laps); then [12eb2c] (cleared every frame at `34e2f`, a physics step counter tested at
   `34e62`), 12eb30.., the road kinds (12eb50 = kind -1, 12eb74 = kind 0, 24h each). The
   game's own free laps write past the table from the 11th lap, into the road kinds' grip
-  from sector 59 (kind -1) and 68 (kind 0, lap 13.6). The tool bounds the store (below);
-  verified: [12eb74] stays 3F666666h (0.9, China's `Ghiaia` slick grip) through 13 laps.
+  from sector 59 (kind -1) and 68 (kind 0, lap 13.6). With the store bounded, verified: [12eb74] stays 3F666666h (0.9, China's `Ghiaia` slick grip) through 13 laps.
 * **Race state [13146c]** (80h at the load `37308`, 20h once the lap clock passes [120c90]
   `34e16`): the race loop (`34815..3492f`) ends when bit 0 is set; `345d0` then restarts
   the race without loading (`371f8(0)`) unless bit 1 is set too. Set by the pause menu
@@ -617,24 +614,6 @@ in `work/agents/toolmode/`.
   race [13b068] + 1, 1 `413e7`, 2 and 4 `414ab` (back to the time attack menus, [145608] =
   2), 3 `41499`).
 
-**Tool mode** (`--vis-editor`; nothing installed otherwise): an observer at `412b0` writes
-[1435bc] = 1, [1436dc] = 8, [143714] = 1, [145608] = 4 after the set-up (any mode becomes a
-free-laps time attack with the player's car; the chosen track, car, transmission and
-condition stay) and, after a mode other than time attack, 4560FFFCh ("no time", 3599.99) to
-the record's split times [1436e8..1436f8] (the time attack menus load them at `4594e`; the
-time attack HUD shows the lap's splits against them, `2d9ba`; after the arcade menus they
-were zero and the HUD showed "+" differences equal to the splits); a hook replaces `2d939`
-(7 bytes) with the store for sectors < 50 only; the call at `4152c` is replaced by nops (the
-saved game stays as it was). Verified 2026-11-22 (deterministic runs, `SR_AUTOPILOT=1`
-unless said, logs and frames in `work/agents/toolmode/`): every track picked in the arcade
-menus has one car in the scene table (China 13 laps in 1 300 s; Canada and Arizona 4 laps
-in 480 s, past the arcade's 3; Italy, Sweden, Wales, Stadium 60 s), the time attack (2 cars
-with the ghost) and the championship (6 cars) set-ups become one car too; the car never
-finishes, the race state stays 20h; the car left at the start with no input for 414 s: the
-race runs on. Log line at each race:
-`tool mode: race on <track>: 1 car(s) [1435bc], flags 0x8; scene table: 1 car instance(s)
-(asmoke x8, a2smoke x8, aztri x30, az1tri x30, ashadow x1, auto1 x1)`.
-
 ## The DOS release without its CD (verified 2026-11-23)
 
 An installed copy of the DOS game that runs without its CD (an `SR` folder: `STRT3FX.EXE`,
@@ -650,11 +629,10 @@ changed (SHA-256 `f7ae60e0…56eccb` against `9eac6e12…5165d1`; same size, 1 0
   and, on a difference, writes 10.0 into a field of every car record (`3a297`: a penalty for
   modified code); the change copies the table over the code instead, so it always matches.
 
-Neither address is hooked or patched by the runtime, so the same profile runs both files
-(`profile::PROFILES`). Without a CD the runtime overlays `C:\SR` on that folder instead of
-the CD's root (`Vfs::from_folder`), and MSCDEX reports no CD drive (`int 2Fh AX=1500h`: BX =
-0); the game then plays without music (the run: intro, menus in English, a race on Rally
-China).
+Neither address is hooked or patched by the runtime, so the same profile ran both files.
+Without a CD the runtime overlays `C:\SR` on that folder instead of the CD's root
+(`Vfs::from_folder`), and MSCDEX reports no CD drive (`int 2Fh AX=1500h`: BX = 0); the game
+then plays without music (the run: intro, menus in English, a race on Rally China).
 
 ## CD / MSCDEX (verified)
 

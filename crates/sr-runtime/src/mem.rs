@@ -504,9 +504,5 @@ pub mod lowmem {
             let off = linear.checked_sub(bseg as u32 * 16)?;
             (off < size).then_some(host + off)
         }
-
-        pub fn host_of_segment(&self, seg: u16) -> Option<u32> {
-            self.blocks.get(&seg).map(|b| b.0)
-        }
     }
 }

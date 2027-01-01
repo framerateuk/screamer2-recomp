@@ -30,7 +30,7 @@ mod prepare;
 mod renderer;
 /// The scene description (crate `sr-scene`, shared with the runtime).
 pub use sr_scene as scene;
-mod test_scene;
+pub(crate) mod test_scene;
 mod timing;
 
 pub use renderer::{DEPTH_SCALE, DrawStats, NativeRenderer, SceneStats, Target};

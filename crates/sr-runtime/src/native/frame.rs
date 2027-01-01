@@ -364,12 +364,6 @@ pub struct NativeState {
     /// Per view slot: the last camera cell's own list (the base while the camera is in a cell
     /// without one).
     last_own: [Option<Vec<u32>>; 3],
-    /// The visibility editor's edited lists (`crate::visedit::edits_active`), per view slot:
-    /// the rule's fades, whether the slot's last view used it, and the effective list of its
-    /// camera cell (`visedit::version` and camera cell it was read for).
-    edited: [super::visibility::Edited; 3],
-    edit_mode: [bool; 3],
-    edit_lists: [Option<EditList>; 3],
     /// The camera of the view drawn next, in floating point (interpolated frames), and the
     /// position between the last two simulation steps.
     camera_override: Option<GameCamera>,
@@ -413,13 +407,12 @@ fn lists_rule() -> bool {
     *ON.get_or_init(|| std::env::var("SR_NATIVE_VIS").is_ok_and(|v| v.trim() == "lists"))
 }
 
-/// `graphics.visibility = original` (outside the visibility editor's tool): the 1997 rule as
-/// the engine walks it, the camera cell's own list inside the frustum's box (every cell of the
-/// box when the camera cell has none), nothing added: no candidates, no grounded statics, no
-/// saved edits (the visibility editor's files stay on disk, unused). Changes of the drawn set
-/// fade as the comparison rule's (`SR_NATIVE_VIS=lists` with `SR_NATIVE_GROUNDED=0`).
+/// `graphics.visibility = original`: the game's own rule as the engine walks it, the camera
+/// cell's own list inside the frustum's box (every cell of the box when the camera cell has
+/// none), nothing added: no candidates, no grounded statics. Changes of the drawn set fade as
+/// the comparison rule's (`SR_NATIVE_VIS=lists` with `SR_NATIVE_GROUNDED=0`).
 fn original_lists() -> bool {
-    crate::visibility::MODE.load(std::sync::atomic::Ordering::Relaxed) == crate::visibility::ORIGINAL && !crate::visedit::tool_mode()
+    crate::visibility::MODE.load(std::sync::atomic::Ordering::Relaxed) == crate::visibility::ORIGINAL
 }
 
 /// `SR_NATIVE_VIS_LOG=1` (diagnostics): a line per view of the game's own frames with the
@@ -427,57 +420,6 @@ fn original_lists() -> bool {
 fn vis_log() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| std::env::var("SR_NATIVE_VIS_LOG").is_ok_and(|v| v.trim() != "0"))
-}
-
-/// A view slot's effective list as last read (`NativeState::edit_lists`).
-struct EditList {
-    version: u64,
-    cell: (u16, u16),
-    /// `crate::visedit::effective_list` of `cell` (sorted; `None`: no list).
-    list: Option<Vec<u32>>,
-}
-
-/// `SR_VISEDIT_LOG=1` (diagnostics): per main view of the game's own frames in the tool, the
-/// live data published for the visibility editor (`visedit:`); `=2`: of every drawn frame,
-/// interpolated ones included. 0: off.
-fn visedit_log() -> u8 {
-    static ON: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("SR_VISEDIT_LOG").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0))
-}
-
-/// `SR_VISEDIT_TEST_HIGHLIGHT=row,col` (tests): the editor's highlight on that cell, blinking,
-/// as if the editor's mouse were over it.
-fn test_highlight() -> Option<(u16, u16)> {
-    static AT: std::sync::OnceLock<Option<(u16, u16)>> = std::sync::OnceLock::new();
-    *AT.get_or_init(|| {
-        let v = std::env::var("SR_VISEDIT_TEST_HIGHLIGHT").ok()?;
-        let (r, c) = v.trim().split_once(',')?;
-        Some((r.trim().parse().ok()?, c.trim().parse().ok()?))
-    })
-}
-
-/// `SR_VISEDIT_TEST_EDIT=frame,cam_row,cam_col,row,col,0|1` (tests): at that game frame, cell
-/// (row, col) hidden (0) or drawn (1) from camera cell (cam_row, cam_col) through
-/// `visedit::apply`, as the editor window does it (an edit made during the race).
-fn test_edit() -> Option<(u64, (u16, u16), (u16, u16), bool)> {
-    static AT: std::sync::OnceLock<Option<(u64, (u16, u16), (u16, u16), bool)>> = std::sync::OnceLock::new();
-    *AT.get_or_init(|| {
-        let v: Vec<u64> = std::env::var("SR_VISEDIT_TEST_EDIT").ok()?.split(',').map(|s| s.trim().parse().ok()).collect::<Option<_>>()?;
-        (v.len() == 6).then(|| (v[0], (v[1] as u16, v[2] as u16), (v[3] as u16, v[4] as u16), v[5] != 0))
-    })
-}
-
-/// The camera's cell (row, column) as the game finds it (`7a2e4`: the camera structure's x and
-/// z).
-fn game_cell(cam_pos: [f64; 3]) -> (usize, usize) {
-    let cell_of = |c: f64| ((c as i64 + 0x10_0000) >> 13).clamp(0, 255) as usize;
-    (cell_of(cam_pos[2]), cell_of(cam_pos[0]))
-}
-
-/// A direction on the ground (x, z) of unit length (`fallback` when it has none).
-fn ground_dir(x: f64, z: f64, fallback: [f32; 2]) -> [f32; 2] {
-    let l = (x * x + z * z).sqrt();
-    if l > 1e-9 { [(x / l) as f32, (z / l) as f32] } else { fallback }
 }
 
 #[derive(Default)]
@@ -587,9 +529,8 @@ pub(super) fn activate(m: &mut Machine, build: super::extract::SceneBuild, build
         return false;
     }
     if !menu {
-        // the grid's lists of this race's world, for the visibility editor's map below (they
-        // are otherwise copied at the first view's cell set-up, after this: the map had the
-        // previous world's lists, or none)
+        // the grid's lists of this race's world before anything reads them (they are otherwise
+        // copied at the first view's cell set-up, after this)
         crate::visibility::refresh_lists(m);
     }
     let t1 = std::time::Instant::now();
@@ -608,24 +549,6 @@ pub(super) fn activate(m: &mut Machine, build: super::extract::SceneBuild, build
                 build.sky_texture
             );
             m.native.camera = if menu { Default::default() } else { super::camera::CameraState::new(m, &build) };
-            // the visibility editor's map of the race (`crate::visedit`): in the tool, and for
-            // a track whose saved edits the game draws
-            if !menu {
-                let t = std::time::Instant::now();
-                let mut map = crate::visedit::TrackMap::from_scene(&build.scene, &build.statics, crate::visibility::lists(m), &crate::toolmode::track_name(m).unwrap_or_else(|| "track".into()), crate::visedit::tool_mode());
-                // the road's line, for "Extend along the road" (`crate::road`)
-                map.road = crate::road::read(m).filter(|line| crate::road::fits(line, map.bounds)).and_then(|line| crate::road::Road::new(&line));
-                let (road_points, road_length) = map.road.as_ref().map_or((0, 0.0), |r| (r.points().len(), r.length()));
-                crate::info!(
-                    "visibility editor: map of the race built in {:.1} ms ({} triangles, {} textures; road line {} points, {:.0} units)",
-                    t.elapsed().as_secs_f64() * 1000.0,
-                    map.tris.len(),
-                    map.textures.len(),
-                    road_points,
-                    road_length
-                );
-                crate::visedit::publish_map(map);
-            }
             m.native.vis = Some(super::visibility::StaticCells::new(&build.statics));
             m.native.dynamics = dynamics_on().then(|| super::dynamics::Dynamics::new(m, &build, !menu));
             m.native.meta = build.statics;
@@ -634,9 +557,6 @@ pub(super) fn activate(m: &mut Machine, build: super::extract::SceneBuild, build
             m.native.backed = Default::default();
             m.native.lists_results = Default::default();
             m.native.last_own = Default::default();
-            m.native.edited = Default::default();
-            m.native.edit_mode = Default::default();
-            m.native.edit_lists = Default::default();
             m.native.car = find_car(m);
             m.native.active = true;
             m.native.menu = menu;
@@ -679,7 +599,6 @@ pub fn install(m: &mut Machine) {
         crate::warn!("native renderer unavailable: {e}");
         m.native.unavailable = true;
     }
-
 }
 
 /// Observer on the sky routine `7b218`: true = skip it (the native view draws the sky).
@@ -852,28 +771,9 @@ fn draw_view(m: &mut Machine, cells: Option<&super::visibility::GameCells>) -> b
     // the moving objects (wave 3)
     let race = race_t.map(|t| super::dynamics::RaceCtx { static_fade: &static_fade, t, tag: backing_tag });
     let dynamics = super::dynamics::view_dynamics(m, &super::dynamics::ViewCtx { view: &view, cam, mirror: map.mirror, slot, extra, alpha, race });
-    // the visibility editor (docs/05-visibility-editor.md): the sector under its mouse blinks
-    // in the main view (the moving objects above follow the rule's fades, not the blinking),
-    // and the main view's camera, the player's car and the statics drawn are published
-    let edited_main = race_t.is_some() && slot == 0 && m.native.edit_mode[0];
-    let mut blinked = None;
-    if edited_main {
-        if let (Some(cell), true) = crate::visedit::highlight() {
-            if super::visibility::blink_inverted(crate::time::uptime().as_secs_f64()) {
-                let mut f = static_fade.clone();
-                if let Some(vis) = m.native.vis.as_ref() {
-                    super::visibility::invert(&mut f, vis.in_cell(cell));
-                }
-                blinked = Some(f);
-            }
-        }
-        if crate::visedit::tool_mode() {
-            publish_live(m, &view, &cam, &static_fade, extra, alpha, blinked.is_some());
-        }
-    }
     let frame = FrameData {
         views: vec![view],
-        static_fade: blinked.unwrap_or(static_fade),
+        static_fade,
         clock,
         env_phase,
         dynamics: dynamics.instances,
@@ -969,20 +869,6 @@ fn race_visibility(m: &mut Machine, cells: &super::visibility::GameCells, view: 
     }
     if m.native.vis.is_none() {
         return (Vec::new(), Vec::new(), 0, 0.0);
-    }
-    // the visibility editor's edited lists (docs/05-visibility-editor.md): in the tool, or for
-    // a track with saved edits; a change of rule starts the new one afresh
-    let edit = !lists && crate::visedit::edits_active();
-    if edit != m.native.edit_mode[slot] {
-        m.native.edit_mode[slot] = edit;
-        if edit {
-            m.native.edited[slot] = Default::default();
-        } else {
-            m.native.backed[slot] = Default::default();
-        }
-    }
-    if edit {
-        return edited_visibility(m, cells, view, cam_pos, ext, slot, extra, alpha, t0);
     }
     let meta = &m.native.meta;
     let n = meta.len();
@@ -1083,60 +969,6 @@ fn race_visibility(m: &mut Machine, cells: &super::visibility::GameCells, view: 
     (fade, backing, tag, t)
 }
 
-/// The visibility editor's live data (`crate::visedit::publish_live`) from a drawn main view:
-/// the game camera's position, its viewing direction on the ground (the view's forward axis),
-/// its cell (the one whose effective list is drawn), the player's car, and the statics the rule
-/// draws (fade above 0, before the blinking). The car: the position of player 1's car record
-/// (every camera; the attract race has none: the camera's), its heading from its instance's
-/// angles (the moving objects find it in the chase cameras, between the last two steps on an
-/// interpolated frame; the bumper camera lists no instance for it, and looks where the car
-/// heads: the camera's direction). `blink`: the frame shows the blinking's inverted half (the
-/// log only).
-fn publish_live(m: &Machine, view: &View, cam: &GameCamera, fade: &[u8], extra: bool, alpha: Option<f32>, blink: bool) {
-    let rot = &view.camera.rot;
-    let cam_forward = ground_dir(rot[6] as f64, rot[8] as f64, [0.0, -1.0]);
-    let (r, c) = game_cell(cam.pos);
-    let car = m.native.dynamics.as_ref().and_then(|d| d.player_car(extra, alpha));
-    let record = super::dynamics::player_position(m);
-    let car_pos = record.or(car.map(|c| c.0)).unwrap_or(cam.pos);
-    let car_forward = match car {
-        Some((_, angles)) => {
-            // the car's forward axis: model -z (transforms.md)
-            let r = rotation(angles);
-            ground_dir(-r[0][2], -r[2][2], cam_forward)
-        }
-        None => cam_forward,
-    };
-    let frame = m.glide.as_ref().map_or(0, |g| g.frames);
-    let live = crate::visedit::Live {
-        frame,
-        cam_pos: cam.pos.map(|v| v as f32),
-        cam_forward,
-        cam_cell: (r as u16, c as u16),
-        car_pos: car_pos.map(|v| v as f32),
-        car_forward,
-        drawn: fade.iter().enumerate().filter(|(_, f)| **f > 0).map(|(i, _)| i as u32).collect(),
-    };
-    if visedit_log() >= 2 || visedit_log() == 1 && !extra {
-        crate::info!(
-            "visedit: frame {frame}{} uptime {:.3} camera {:.0?} forward {:.3?} cell {:?} car {:.0?} forward {:.3?} (position {}, heading {}) drawn {} blink {} highlight {:?}",
-            if extra { " extra" } else { "" },
-            crate::time::uptime().as_secs_f64(),
-            live.cam_pos,
-            live.cam_forward,
-            live.cam_cell,
-            live.car_pos,
-            live.car_forward,
-            if record.is_some() { "record" } else if car.is_some() { "instance" } else { "camera" },
-            if car.is_some() { "instance" } else { "camera" },
-            live.drawn.len(),
-            blink as u8,
-            crate::visedit::highlight()
-        );
-    }
-    crate::visedit::publish_live(live);
-}
-
 /// The races' visibility clock for one view: the time of its fades (simulation steps) and the
 /// tag of its backing results (`FrameData::backing_tag` = count << 2 | slot). The slot's own
 /// frames count steps; with interpolation the extra frames, shown one step late, run from the
@@ -1152,104 +984,6 @@ fn vis_clock(steps: &mut [u64; 3], extra_step: &mut [Option<u64>; 3], tags: &mut
     let t = if extra { s - 1.0 + alpha.unwrap_or(1.0) as f64 } else if interpolating { s - 1.0 } else { s };
     *tags += 1;
     (t, *tags << 2 | slot as u64)
-}
-
-/// The races' visibility for one view while the visibility editor's edits are active
-/// (`docs/re/native/visibility.md`, "Edited lists"): exactly the statics of the cells in the
-/// effective list of the camera's cell (`crate::visedit::effective_list`, read again whenever
-/// the edits or the cell change: an edit shows in the next frame) inside the frustum box, with
-/// fades ([`super::visibility::Edited`]); no candidates, no GPU test (`static_backing` empty:
-/// every static in the first pass). A camera cell without any effective list (no list within
-/// `visedit::NOLIST_REACH` cells and nothing added): the base as the automatic rule takes it
-/// (the nearest list merged with the last one, or the box). Returns as [`race_visibility`].
-#[allow(clippy::too_many_arguments)]
-fn edited_visibility(m: &mut Machine, cells: &super::visibility::GameCells, view: &View, cam_pos: [f64; 3], ext: f32, slot: usize, extra: bool, alpha: Option<f32>, t0: std::time::Instant) -> (Vec<u8>, Vec<u8>, u64, f64) {
-    use super::visibility as v;
-    let (r, c) = game_cell(cam_pos);
-    let cell = (r as u16, c as u16);
-    if let Some(h) = test_highlight() {
-        if crate::visedit::highlight() != (Some(h), true) {
-            crate::visedit::set_highlight(Some(h), true);
-        }
-    }
-    if let Some((at, cam, hit, visible)) = test_edit() {
-        let frame = m.glide.as_ref().map_or(0, |g| g.frames);
-        if frame == at && slot == 0 && !extra && crate::visedit::apply(&[cam], &[hit], visible) {
-            crate::info!("visibility edits: test edit at frame {frame}: {hit:?} {} from camera cell {cam:?}", if visible { "drawn" } else { "hidden" });
-        }
-    }
-    // the edits as they are now (an edit by the editor's thread shows in this frame)
-    let version = crate::visedit::version();
-    if m.native.edit_lists[slot].as_ref().is_none_or(|e| e.version != version || e.cell != cell) {
-        let moved = m.native.edit_lists[slot].as_ref().is_none_or(|e| e.cell != cell);
-        m.native.edit_lists[slot] = Some(EditList { version, cell, list: crate::visedit::effective_list(cell) });
-        if vis_log() && moved && slot == 0 {
-            // a new camera cell (diagnostics): its effective list and what the road extension
-            // adds to it, cells with statics only
-            let with_statics = |e: &u32| m.native.vis.as_ref().is_some_and(|v| !v.in_cell(crate::visedit::cell_of_entry(*e)).is_empty());
-            let fmt = |l: &mut dyn Iterator<Item = u32>| l.map(|e| format!("{},{}", e >> 16, e & 0xffff)).collect::<Vec<_>>().join(" ");
-            let list = m.native.edit_lists[slot].as_ref().and_then(|e| e.list.clone()).unwrap_or_default();
-            let extend = crate::visedit::map().and_then(|map| crate::visedit::road_extension(&map, cell, crate::visedit::edits().road)).map(|r| r.cells).unwrap_or_default();
-            let frame = m.glide.as_ref().map_or(0, |g| g.frames);
-            crate::info!(
-                "native vis edit cell: frame {frame} cell ({r}, {c}) list [{}] road extension [{}]",
-                fmt(&mut list.iter().copied().filter(with_statics)),
-                fmt(&mut extend.iter().map(|&c| crate::visedit::entry(c)).filter(with_statics))
-            );
-        }
-    }
-    // no effective list: the automatic rule's base (as race_visibility finds it for a cell
-    // without a list)
-    let fallback;
-    let base_cells = if m.native.edit_lists[slot].as_ref().is_some_and(|e| e.list.is_some()) {
-        None
-    } else if cells.own.is_none() {
-        let frac = |p: f64| (p + 1048576.0) / 8192.0;
-        let near = v::nearby_list(crate::visibility::lists(m), (r, c), (frac(cam_pos[2]), frac(cam_pos[0])), m.native.last_own[slot].as_deref());
-        fallback = v::GameCells { own: near, ..cells.clone() };
-        Some(&fallback)
-    } else {
-        Some(cells)
-    };
-    if cells.own.is_some() {
-        m.native.last_own[slot] = cells.own.clone();
-    }
-    let (vis, meta) = (m.native.vis.as_ref().unwrap(), &m.native.meta);
-    let n = meta.len();
-    let list = m.native.edit_lists[slot].as_ref().and_then(|e| e.list.as_deref());
-    let target = match (list, base_cells) {
-        (Some(l), _) => vis.in_list(n, l, &cells.frustum_box),
-        (None, Some(b)) => vis.base(n, b),
-        (None, None) => vec![false; n],
-    };
-    let onscreen = v::on_screen(meta, view, ext);
-    let (t, tag) = vis_clock(&mut m.native.vis_steps, &mut m.native.vis_extra_step, &mut m.native.backing_tags, slot, extra, alpha);
-    let fade = m.native.edited[slot].update(&target, &onscreen, t);
-    m.native.stats.vis_s += t0.elapsed().as_secs_f64();
-    if vis_log() && !extra {
-        // the designers' list of the camera cell as the automatic rule's base takes it (inside
-        // the box; none: the box): what the tool draws without edits
-        let vis = m.native.vis.as_ref().unwrap();
-        let designers = vis.base(n, cells);
-        let count = |s: &[bool]| s.iter().filter(|&&b| b).count();
-        let both = |a: &[bool], b: &[bool]| a.iter().zip(b).filter(|(x, y)| **x && **y).count();
-        let drawn: Vec<bool> = fade.iter().map(|&f| f > 0).collect();
-        let frame = m.glide.as_ref().map_or(0, |g| g.frames);
-        crate::info!(
-            "native vis edit: frame {frame} slot {slot} cell ({r}, {c}) list {} targets {} onscreen {} drawn {} drawn_onscreen {} fading {} designers {} designers_onscreen {} same_as_designers {} own_list {}",
-            list.map_or("none".to_string(), |l| l.len().to_string()),
-            count(&target),
-            both(&target, &onscreen),
-            count(&drawn),
-            both(&drawn, &onscreen),
-            fade.iter().filter(|&&f| f > 0 && f < 255).count(),
-            count(&designers),
-            both(&designers, &onscreen),
-            (target == designers) as u8,
-            cells.own.is_some() as u8
-        );
-    }
-    (fade, Vec::new(), tag, t)
 }
 
 fn probe_at() -> Option<u64> {

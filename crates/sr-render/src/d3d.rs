@@ -34,6 +34,9 @@ use windows::core::{Interface, PCSTR, s};
 
 #[path = "crt.rs"]
 mod crt;
+#[cfg(test)]
+#[path = "picture_tests.rs"]
+mod picture_tests;
 
 const SHADER: &str = include_str!("voodoo.hlsl");
 const VB_VERTICES: u32 = 1 << 16;

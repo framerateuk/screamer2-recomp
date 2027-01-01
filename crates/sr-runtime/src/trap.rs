@@ -320,42 +320,6 @@ impl Machine {
     }
 }
 
-/// Would the instruction at `ctx.Eip` raise one of the traps this layer handles?
-///
-/// Used by the interrupt injector on a suspended thread: if the guest stopped on such an
-/// instruction, the exception may already be in flight inside Windows, and changing the
-/// thread context then would corrupt it. Must not allocate.
-pub fn would_trap(ctx: &CONTEXT) -> bool {
-    let ins = decode(ctx.Eip);
-    if ins.is_invalid() {
-        return true;
-    }
-    match ins.mnemonic() {
-        Mnemonic::Int | Mnemonic::Int1 | Mnemonic::Int3 | Mnemonic::Into | Mnemonic::In | Mnemonic::Out | Mnemonic::Insb
-        | Mnemonic::Insw | Mnemonic::Insd | Mnemonic::Outsb | Mnemonic::Outsw | Mnemonic::Outsd | Mnemonic::Cli
-        | Mnemonic::Sti | Mnemonic::Hlt | Mnemonic::Lds | Mnemonic::Les | Mnemonic::Lfs | Mnemonic::Lgs | Mnemonic::Lss
-        | Mnemonic::Iretd | Mnemonic::Iret => return true,
-        _ => {}
-    }
-    if segment_load_target(&ins).is_some() {
-        return true;
-    }
-    for op in 0..ins.op_count() {
-        let kind = ins.op_kind(op);
-        let is_mem = matches!(
-            kind,
-            OpKind::Memory | OpKind::MemorySegSI | OpKind::MemorySegESI | OpKind::MemorySegDI | OpKind::MemorySegEDI | OpKind::MemoryESDI | OpKind::MemoryESEDI
-        );
-        if is_mem {
-            let addr = ins.virtual_address(op, 0, |reg, _, _| if seg_of(reg).is_some() { Some(0) } else { reg_value(ctx, reg).map(|v| v as u64) });
-            if addr.is_none_or(|a| a < 0x10000) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
 pub fn decode(addr: u32) -> Instruction {
     let bytes = unsafe { mem::slice(addr, 16) };
     Decoder::with_ip(32, bytes, addr as u64, DecoderOptions::NONE).decode()

@@ -36,8 +36,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "screamer"
-version = "0.1.1"
+name = "screamer2"
+version = "0.3.0"
 dependencies = [
  "sr-audio",
  "sr-crt",
@@ -45,44 +45,41 @@ dependencies = [
  "sr-input",
  "sr-render",
  "sr-runtime",
- "sr-viseditor",
- "windows",
- "windows-numerics",
  "windows-sys",
 ]
 
 [[package]]
 name = "sr-audio"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "sr-crt"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "windows",
 ]
 
 [[package]]
 name = "sr-disc"
-version = "0.1.1"
+version = "0.3.0"
 
 [[package]]
 name = "sr-input"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "windows-sys",
 ]
 
 [[package]]
 name = "sr-le"
-version = "0.1.1"
+version = "0.3.0"
 
 [[package]]
 name = "sr-render"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "sr-crt",
  "sr-runtime",
@@ -92,7 +89,7 @@ dependencies = [
 
 [[package]]
 name = "sr-runtime"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "iced-x86",
  "sr-audio",
@@ -105,20 +102,11 @@ dependencies = [
 
 [[package]]
 name = "sr-scene"
-version = "0.1.1"
-
-[[package]]
-name = "sr-viseditor"
-version = "0.1.1"
-dependencies = [
- "sr-render",
- "sr-runtime",
- "windows",
-]
+version = "0.3.0"
 
 [[package]]
 name = "srtool"
-version = "0.1.1"
+version = "0.3.0"
 dependencies = [
  "iced-x86",
  "sr-crt",

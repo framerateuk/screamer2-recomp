@@ -29,8 +29,6 @@ fn err<T>(msg: impl Into<String>) -> Result<T> {
 
 /// Object flags (subset).
 pub mod flags {
-    pub const READ: u32 = 0x0001;
-    pub const WRITE: u32 = 0x0002;
     pub const EXEC: u32 = 0x0004;
     pub const ALIAS_1616: u32 = 0x1000;
     pub const BIG: u32 = 0x2000;

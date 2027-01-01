@@ -26,11 +26,6 @@ view) and 0-1.5 % (mirror) -> 0 on every track; the mirror's frames with a float
 2.5-8.8 % -> 0.0 % (0-2 frames per track); main-view frames with an almost empty base (fewer
 than 10 statics on screen) 69-145 on Canada, Arizona, Wales -> 0.
 
-Third pass (2026-11-22, the visibility editor, `docs/05-visibility-editor.md`): while the
-editor's edits are active (in the tool, or for a track with a saved edits file) a view draws
-exactly the **edited lists**, nothing else ("Edited lists (visibility editor)" below); every
-other track keeps the rule described here, unchanged (captures byte-identical).
-
 ## The rule
 
 Per view, every drawn frame (`native/visibility.rs`, `Backed`; called from
@@ -274,184 +269,6 @@ back where the last list was, lost its world when the nearest cell changed: Cana
 main view, before -> after: China 3 -> 3, Canada 2 -> 2, Italy 2 -> 2, Arizona 20 -> 20,
 Sweden 11 -> 12, Wales 15 -> 4 frames. `SR_NATIVE_VIS_NOLIST=last` restores the last list.
 
-## Edited lists (visibility editor)
-
-(2026-11-22, agent "visrule"; the tool: `docs/05-visibility-editor.md`; the shared state:
-`crate::visedit`.) The rule above depends on the view direction and on the frame (candidates
-accepted by a GPU test), so a tool could not show what will be drawn. While the visibility
-editor's edits are **active** (`visedit::edits_active`: in the tool, `--vis-editor`, or in normal
-play for a track with a saved edits file `<data>\visibility\<track id>.vis`) the races draw the
-edited lists instead: what the editor shows is what is drawn.
-
-**The rule** (`native/frame.rs` `edited_visibility`, `native/visibility.rs` `Edited`), per view
-(main view, mirror, second player: each with its own camera and state), every drawn frame:
-
-1. **The camera's cell** as the automatic rule finds it (`7a2e4`: the game camera's x and z).
-2. **Drawn**: exactly the statics of the cells in that camera cell's **effective list**
-   (`visedit::effective_list`: the designers' list, or for a camera cell without one the list of
-   the nearest cell with one within 8 cells; minus the sectors the user hid, plus those added)
-   that lie inside the view frustum's **box of cells** (the game's draw distance:
-   `StaticCells::in_list`). Nothing else: no candidates, no GPU backing test (`static_backing`
-   empty: every static in the first opaque pass, nothing tested), no protection of near objects.
-3. **Edits show at once**: the effective list is read again whenever `visedit::version()` (every
-   edit, undo, load) or the camera cell changes, so an edit made in the editor's thread is drawn
-   in the next frame (interpolated frames included). Verified with a test edit at frame 1 890
-   (`SR_VISEDIT_TEST_EDIT`, below).
-4. **Fades**: a static that starts being drawn while on screen fades in over `FADE_STEPS` (8
-   steps, 0.24 s, as the other rules); one that stops while on screen fades out over
-   `FADE_OUT_STEPS` (4 steps, 0.12 s: a camera cell change would otherwise pop; an edit is still
-   seen at once); off screen both take their state at once. The fades run on the races' clock of
-   simulation steps (`vis_clock`; interpolated frames between the steps).
-5. **No effective list at all** (no list within 8 cells and nothing added): the base as the
-   automatic rule takes it for a cell without a list (`nearby_list`: the nearest list merged with
-   the last one, or the box). Not met on China (0 of 3 251 main-view frames).
-6. A view whose rule changes (edits becoming active or not during a race: the first save of a
-   track in the tool) starts the new rule afresh (its state reset).
-
-**Moving objects** (`native/dynvis.rs`, unchanged): they read the frame's `static_fade`, the
-edited one, so a car or shadow over a sector the user hid is hidden like over any undrawn world
-(the player's car and near objects never). They do not see the blinking (below): a blinking sector
-would otherwise make the objects over it fade in and out.
-
-**Blinking** (`visedit::highlight`: the sector under the editor's mouse, blinking on or off): in
-the main view, half of each period the sector's statics are **inverted**: drawn ones hidden,
-hidden ones drawn at full (what a hidden sector holds), at `BLINK_HZ` = 3.5 periods per second of
-real time (`time::uptime`: virtual in deterministic runs, so a scripted run repeats); every drawn
-frame, interpolated ones included (`blink_inverted`, `invert`; applied to the frame's fades after
-the rule).
-
-**Live data** (tool mode only, no cost in normal play): every drawn main-view frame
-`visedit::publish_live` with the game camera's position, its viewing direction on the ground
-(the view's forward axis, unit length), its cell, the player's car and the statics drawn (fade
-above 0, before the blinking). The car: the position of player 1's car record (`[1436d4]`,
-records at `1296c8`, +52Ch; every camera); its heading from its instance's angles (model -z
-forward, `transforms.md`; between the last two steps on an interpolated frame) as the moving
-objects find it (`Dynamics::player_car`); the bumper camera lists no instance for the player's
-car (`dynamics.md`) and looks where the car heads: the camera's direction then. The attract
-race has no player: the camera's position.
-
-**The map at a race's start** (`activate`, `visedit::TrackMap::from_scene`): it was built
-before the grid's lists of the new world had been copied (`crate::visibility` copies them at the
-first view's cell set-up): every map had the previous world's lists or none ("0 cells with a
-list" in every race of the first runs), so its track id hashed only the number of statics and
-every effective list was `None`. `crate::visibility::refresh_lists` now copies them first (the
-same copy, once per track; the frames are unchanged). Measured on China (`SR_VISEDIT_MAPCHECK=1`):
-300 cells with a list; built in 14.8-18.7 ms (0.5-0.6 ms in normal play); **22.1 MB** in the tool (81 446 triangles, 325
-textures expanded to RGBA, the lists), 0.9 MB in normal play (statics and lists only); every one
-of the 244 338 triangle vertices lies inside its static's bounding sphere (the farthest at 1.000
-radii: the spheres are tight), i.e. the triangles are in world coordinates. The chroma key now
-holds the colour bits only, as the renderer compares them. **Memory** (the 32-bit process is
-large-address-aware: 4 GB on 64-bit Windows; the game's process sampled every 20 ms, deterministic
-China race, `work/agents/visrule/runs/mem_*/mem.txt`): in the race 197-212 MB private and 1 202-1 232
-MB virtual in the tool against 146-182 MB and 1 192-1 204 MB in normal play (the map and the live
-data: +25-30 MB). Both modes show a transient of about 30 ms at the race's start (while the
-scene is built and uploaded; not attributed further): 1 591 / 2 634 MB private / virtual in normal
-play, 1 626 / 2 656 MB in the tool, i.e. 1.3 GB of the 4 GB left at the worst moment (present
-without the editor; its map adds about 22 MB to it).
-
-### Verification (China, deterministic, autopilot, mirror on)
-
-Runs and captures in `work/agents/visrule/runs/<name>` (logs `runtime.log`), edit files in
-`work/agents/visrule/vis/`, montages in `work/agents/visrule/pairs/`; keys
-`12:ENTER,16:ENTER,20:ENTER,24:ENTER,28:ENTER,32:ENTER,40:M,75:F4,110:F2` unless noted. China's
-track id: `bdc53f01da7fe2a8`.
-
-* **Not active, byte-identical** (`ident_*`): no edits file, not the tool, keys
-  `...,40:M,50:F1,60:F4`, `SR_SHOT` every 50 presents from 200 to 2 250 (menus, attract race,
-  race with mirror and camera changes): main (8917b93, `work/agents/visrule/base`) against this
-  branch, 42 of 42 frames byte-identical with the native renderer and 42 of 42 with the Glide
-  path (`ident_new_*`); again with the final build (`ident_final_*`): 40 of 42 each, frames 1 050
-  and 1 100 (the car selection) differing only in the real-time "F12 / BACK: SETTINGS" hint in the
-  corner (3 189 pixels, x 1 014-1 259, y 682-707: shown by wall-clock time, as the second pass
-  found).
-* **The designers' lists** (`tool_noedits2`, the tool without edits, 130 s, two laps' worth of
-  cells): the statics drawn equal the designers' list of the camera cell inside the box (the
-  automatic rule's base) in 3 250 of 3 251 main-view frames and 3 000 of 3 001 mirror frames;
-  the one frame each (2 420) is in camera cell (120, 125) without a list of its own, where the
-  editor's default is the nearest cell's list (79 entries). Statics drawn per frame: mean 191.3
-  (92-338) against the designers' 191.5 (the difference: fades). The tool without edits draws
-  exactly as normal play with an empty edits file (`tool_ref` against `a_ref`, frames 1 880-1 900:
-  21 of 21 byte-identical).
-* **(a) A sector hidden** (`a_ref`: an edits file without edits; `a_edit`: `cam 130 120 -128,119`,
-  the big pagoda left of the road): the captures of every frame 1 860-1 925 are byte-identical up
-  to frame 1 879 (camera in cell (131, 120)); from frame 1 880, the frame the camera enters
-  (130, 120), the pagoda's 10 statics fade out (targets 229 -> 219) and are gone at 1 883; at
-  1 906 the camera enters (129, 120), whose list names the sector, and it fades back in; from
-  1 912 the frames are identical again (pixels differing 0 ... 0, 4 183 at 1 880, up to 93 428 at
-  1 897, 75 at 1 911, 0). `pairs/a_hide_pagoda.png` (top: lists, bottom: edited; frames 1 879,
-  1 880, 1 881, 1 883, 1 890, 1 906): two roof pieces of the neighbouring sector (128, 120) stay,
-  floating: what the user hides next.
-* **(b) A far sector added** (`b_124_116`: `cam 130 120 +124,116`, about six cells ahead, not in
-  the designers' list): 9 more statics drawn (204 -> 213), a far pagoda appears between the big
-  pagoda and the blue-roofed hall (1 534 pixels at frame 1 890, 2 671 at 1 900;
-  `pairs/b_add_far_sector_crop.png`, left lists, right edited). Three other far sectors tried
-  (`b_125_116`, `b_124_114`, `b_125_118`) are drawn (targets +5, +1, +1) but hidden behind the
-  near world (0-1 pixels): the designers' lists hold what can be seen from there.
-* **Edit during the race** (`h_live_edit`: the tool, `SR_VISEDIT_TEST_EDIT=1890,130,120,128,119,0`):
-  the camera in (130, 120) since frame 1 880; against the tool without the edit (`tool_ref`) frames
-  1 887-1 889 are identical, at 1 890 the effective list loses the entry (79 -> 78 entries, targets
-  204 -> 194) and the pagoda starts fading out in that very frame (10 366 pixels differ), gone at
-  1 893 (62 936 pixels: the same as (a) at that frame).
-* **(e) Blinking** (`e_blink_drawn`: highlight on the pagoda's sector 128,119, drawn;
-  `e_blink_hidden`: on 124,116, not drawn; `SR_VISEDIT_TEST_HIGHLIGHT`): against the tool without
-  a highlight, frames 1 880-1 883 and 1 889-1 893 differ (the pagoda hidden, resp. the far pagoda
-  shown: the same pixel counts as in (a) and (b)), 1 884-1 888 and 1 894-1 895 are identical:
-  inverted for 4-5 game frames, then as drawn (`pairs/e_blink_1886_1891.png`, top the drawn
-  sector, bottom the hidden one). In real time with interpolated frames (`e_blink_interp`,
-  `SR_INTERP=1`, 23 700 drawn main-view frames, 22 866 of them interpolated): 3.49 periods per
-  second, inverted in 49.9 % of the frames, 150 of the 176 changes between two frames of the same
-  game frame.
-* **(f) Live data** (`f_live`, `SR_VISEDIT_LOG=1`, bumper camera, then far and close chase,
-  then bumper): 3 251 main-view frames; the published camera cell equals the cell of the
-  published camera position in all; the car's heading from its instance (2 215 frames, chase
-  cameras) against its direction of travel over 5 steps: median cosine 0.984 (5th percentile
-  0.864); the camera's direction standing in for it (bumper camera, 913 frames): 0.992 (0.888);
-  every direction of unit length.
-* **Unit tests**: `native::visibility` `edited_lists_draw_exactly_the_list_inside_the_box`,
-  `edited_fades_in_on_screen_out_quickly_and_snap_off_screen`,
-  `blinking_inverts_the_highlighted_cell_at_three_and_a_half_hertz`; `visedit`
-  `the_map_has_world_triangles_inside_their_spheres` (a rotated, translated static: world
-  triangle, bounds, chroma key, RGBA texels, the same track id with and without the picture,
-  a vertex outside its sphere found).
-
-### Cost
-
-Real time, autopilot, interpolated frames on, 1 280 x 720, China, close chase camera from 36 s and
-the mirror from 40 s (two views per game frame), 80 s, one run after the other (the machine was
-shared with another agent's game runs: noisy); the every-5-seconds statistics of the race's
-windows, median (range) (`runs/g_perf_*`):
-
-| | main, automatic rule (two runs) | this branch, automatic rule | this branch, tool (edited lists) |
-|---|---|---|---|
-| CPU per view: the statics' visibility (`race_visibility`) | 0.143 (0.136-0.154), 0.157 (0.137-0.263) ms | 0.138 (0.131-0.150) ms | **0.039** (0.036-0.041) ms |
-| CPU per view: building `FrameData` (visibility, moving objects, live data) | 0.313, 0.344 ms | 0.313 ms | 0.237 ms |
-| CPU per view: submitting it | 0.250, 0.250 ms | 0.244 ms | 0.180 ms |
-| views per second | 990, 957 | 1 044 | 1 193 |
-| statics drawn per view | 205, 212 | 215 | 205 |
-
-The edited lists cost a quarter of the automatic rule's CPU time (no candidates, no tests to
-classify) and no GPU time (no backing tests: the automatic rule's 0.07-0.17 ms per view, measured
-in the second pass, are saved); the live data and the effective list's lookups are within the
-build time. Map at the race's start: 14.8-18.7 ms in the tool (China), 0.5-0.6 ms without the
-picture. (A first tool run, `g_perf_new_tool`, stopped at the car selection: a scripted key fell
-on a loading screen in real time; not counted.)
-
-### Limits
-
-* The box of cells is the game's draw distance: a sector added beyond it is not drawn from that
-  camera cell (the editor's map shows it as drawn).
-* An added sector hidden behind the near world costs its triangles and shows nothing (three of
-  the four far sectors tried in (b)).
-* The blinking draws a hidden sector's statics at full, floating or not, and only in the main
-  view.
-* The camera's cell is the game camera's, not the car's: with a chase camera the edits of the cell
-  the camera is in apply (behind the car); a cell without a list there takes the nearest cell's
-  list, as the editor shows (one frame in the China run above).
-* The lists are copied once per track keyed by the grid's row table (its address and a hash of
-  its row pointers, `crate::visibility::refresh`), not by the lists' contents: a later track whose
-  grid landed at the same addresses would keep the previous lists (not seen; the track id and the
-  edits would then be the previous track's).
-
 ## Verification
 
 ### Sweeps: the floating detector, fade-outs, distance (every track, both rules)
@@ -689,11 +506,6 @@ on screen and counted with one atomic counter each.
 | `crates/sr-runtime/src/native/dynamics.rs` | second pass: the objects of a view handed to `dynvis`, fades and test marks per part instance, the player's car, the `native dyn:` line |
 | `crates/sr-runtime/src/native/visibility.rs`, `frame.rs` | second pass: `min_sky_pixels`, `nearby_list`, `Frustum` public; `RaceCtx` for the moving objects, results routed to them, `SR_NATIVE_VIS_CELLCHECK`, `cell_list` in the log |
 | `crates/sr-render/src/native/backing.rs`, `renderer.rs`, `native.hlsl`, `gpu_tests.rs` | second pass: test 3 (`run_dynamics`, `vs_dyn_base` / `ps_dyn_base`, `dyn_tops`), the moving objects' fades (`V_DYN_FADES`, the instance transform's `extra.w`), the coverage target bound again after a test (render scale), `moving_objects_are_tested_and_faded` |
-| `crates/sr-runtime/src/native/frame.rs` | third pass (edited lists): `edited_visibility` (the rule, the effective list per slot by version and cell), `vis_clock` (the clock shared with `race_visibility`), the blinking and `publish_live` in `draw_view`, `refresh_lists` before the map, the test hooks |
-| `crates/sr-runtime/src/native/visibility.rs` | third pass: `Edited` (fades), `StaticCells::in_list` / `in_cell`, `blink_inverted`, `invert`, tests |
-| `crates/sr-runtime/src/native/dynamics.rs` | third pass: `Dynamics::player_car` (the live data's car), `player_position` visible to `frame.rs` |
-| `crates/sr-runtime/src/visibility.rs` | third pass: `refresh_lists` (the grid's lists before the first view) |
-| `crates/sr-runtime/src/visedit.rs` | third pass: the chroma key's colour bits, `TrackMap::bytes` (the map's size, logged), `TrackMap::check_spheres` (`SR_VISEDIT_MAPCHECK`), a test of the export |
 
 ## Diagnostics
 
@@ -721,20 +533,6 @@ on screen and counted with one atomic counter each.
   engine's list, and the nearest cell with a list. `SR_DYN_VIS_PROBE=<frame>`: every moving
   object of that frame (position, support, fade, counts) and the player's car record. These
   three `=0` / `=last` switches together reproduce the first pass's statics exactly (above).
-* Third pass (edited lists): with `SR_NATIVE_VIS_LOG=1` a view under the edited lists logs
-  `native vis edit: frame F slot S cell (r, c) list L targets T onscreen O drawn D
-  drawn_onscreen DO fading N designers B designers_onscreen BO same_as_designers 0|1 own_list
-  0|1` (L: entries of the effective list or `none`; "designers": the designers' list of the cell
-  inside the box, the automatic rule's base), and the main view at each new camera cell
-  `native vis edit cell: frame F cell (r, c) list [r,c ...] extend3 [r,c ...]` (the effective
-  list's cells and what the editor's Extend with radius 3 would add, cells with statics only).
-  `SR_VISEDIT_LOG=1`: the live data per main view of the game's frames in the tool (`visedit:
-  frame F uptime U camera .. forward .. cell .. car .. forward .. (position record|instance|camera,
-  heading instance|camera) drawn N blink 0|1 highlight ..`); `=2`: every drawn frame,
-  interpolated ones marked `extra`. `SR_VISEDIT_MAPCHECK=1`: the map's triangles against their
-  statics' spheres at each race's start. Test hooks: `SR_VISEDIT_TEST_HIGHLIGHT=row,col` (the
-  editor's highlight, blinking), `SR_VISEDIT_TEST_EDIT=frame,cam_row,cam_col,row,col,0|1` (an
-  edit through `visedit::apply` at that game frame).
 
 ## Contract additions (`sr-scene`, additive; for the organiser)
 

@@ -801,11 +801,6 @@ impl NativeRenderer {
         }
     }
 
-    /// A scene is uploaded.
-    pub fn has_scene(&self) -> bool {
-        self.scene.is_some()
-    }
-
     /// Statistics of the uploaded scene.
     pub fn scene_stats(&self) -> Option<SceneStats> {
         self.scene.as_ref().map(|s| s.stats)

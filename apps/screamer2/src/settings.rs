@@ -5,7 +5,7 @@
 //! is created with all defaults and comments on first run.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use sr_input::{PadSettings, Source, parse_sources};
 
@@ -19,12 +19,6 @@ pub enum InputMode {
 
 #[derive(Clone)]
 pub struct Settings {
-    /// The player's game (`[game] path`): the CD image (`.mds`, `.cue`, `.iso`) or the folder
-    /// of the DOS game installed without its CD; asked for at the first start.
-    pub game: Option<PathBuf>,
-    /// Games remembered by earlier versions (`disc`, `disc_italian`, `disc_english`): tried
-    /// when `game` is not set (`firstrun::choose`), never written back.
-    pub earlier_games: Vec<PathBuf>,
     pub window: sr_render::window::WindowMode,
     /// Windowed client size.
     pub width: u32,
@@ -78,21 +72,21 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        let s = Settings {
-            game: None,
-            earlier_games: Vec::new(),
-            window: sr_render::window::WindowMode::Windowed,
+        // (tested on the Deck) no depth buffer: the game sorts its polygons, and with one the smoke and grass puffs
+        // sank into the ground; bilinear filtering as on a Voodoo card; borderless fullscreen
+        Settings {
+            window: sr_render::window::WindowMode::Borderless,
             width: 1280,
             height: 960,
             exclusive_resolution: None,
             aspect: sr_render::Aspect::Auto,
             render_scale: 100,
             wide_menus: true,
-            filter: sr_render::Filter::Nearest,
+            filter: sr_render::Filter::Bilinear,
             vsync: true,
             interpolate: true,
             fps_cap: 0,
-            depth_buffer: true,
+            depth_buffer: false,
             show_fps: false,
             max_detail: true,
             precise_geometry: true,
@@ -110,19 +104,8 @@ impl Default for Settings {
             crt_favorites: Vec::new(),
             crt_recent: Vec::new(),
             crt_params: BTreeMap::new(),
-        };
-        screamer2_defaults(s)
+        }
     }
-}
-
-/// The Screamer 2 build's defaults (tested on the Deck, 18 Dec 2026): no depth buffer (the game
-/// sorts its polygons; with one the smoke and grass puffs sank into the ground), bilinear
-/// filtering as on a Voodoo card, borderless fullscreen.
-fn screamer2_defaults(mut s: Settings) -> Settings {
-    s.depth_buffer = false;
-    s.filter = sr_render::Filter::Bilinear;
-    s.window = sr_render::window::WindowMode::Borderless;
-    s
 }
 
 fn sources(v: &[Source]) -> String {
@@ -131,10 +114,6 @@ fn sources(v: &[Source]) -> String {
 
 fn on_off(b: bool) -> &'static str {
     if b { "on" } else { "off" }
-}
-
-fn path(p: &Option<PathBuf>) -> String {
-    p.as_ref().map(|d| d.display().to_string()).unwrap_or_default()
 }
 
 /// `desktop` (or empty) or `WIDTHxHEIGHT@HZ` (spaces allowed, `Hz` optional).
@@ -258,13 +237,8 @@ impl Settings {
             InputMode::Controller => "controller",
         };
         let pct = |x: f32| (x * 100.0).round() as i32;
-        let ini = format!(
-            "; Screamer Rally settings. Edit while the game is not running.\n\
-             \n\
-             [game]\n\
-             ; your Screamer Rally: the CD image (.mds, .cue or .iso: with the CD music) or the folder of the\n\
-             ; DOS game installed without its CD (no music); asked for when missing. Its language is the game's\n\
-             path = {}\n\
+        format!(
+            "; Screamer 2 Enhanced settings. Edit while the game is not running.\n\
              \n\
              [display]\n\
              ; windowed, borderless (fullscreen on the window's monitor, at its resolution) or exclusive\n\
@@ -287,13 +261,13 @@ impl Settings {
              ; the 3D scene drawn at this percentage of the screen's resolution, 50 to 200 (100 = as is; below:\n\
              ; faster, softer; above: smoother edges). The HUD, the menus' pictures and text stay sharp\n\
              render_scale = {}\n\
-             ; texture filtering: nearest (sharp pixels, default), bilinear, game (what the game asks the 3dfx card for)\n\
+             ; texture filtering: nearest (sharp pixels), bilinear (as a Voodoo card; default), game (what the game asks the 3dfx card for)\n\
              filter = {filter}\n\
              vsync = {}\n\
              ; races at more frames than the game's simulation steps: frames in between are drawn with\n\
              ; the camera and cars interpolated (the game is shown one simulation step later)\n\
              interpolate = {}\n\
-             ; with vsync off: at most this many frames per second (0 = no limit)\n\
+             ; with vsync off and interpolated frames: at most this many frames per second (0 = no limit)\n\
              fps_cap = {}\n\
              ; on: overlapping surfaces are resolved per pixel (depth buffer); off: the game's own\n\
              ; polygon sorting decides what is in front (as the original, with its occasional errors)\n\
@@ -356,7 +330,6 @@ impl Settings {
              compensate_game_dead_zone = {}\n\
              \n\
              {}",
-            path(&self.game),
             match self.window {
                 sr_render::window::WindowMode::Windowed => "windowed",
                 sr_render::window::WindowMode::Borderless => "borderless",
@@ -398,8 +371,7 @@ impl Settings {
             p.pedal_curve,
             on_off(p.compensate_game_dead_zone),
             self.crt_ini(true),
-        );
-        screamer2_header(&ini)
+        )
     }
 
     /// Settings written by the previous version with its default controller layout (Y / X
@@ -452,19 +424,8 @@ impl Settings {
             };
             let p = &mut s.pad;
             let ok = match key.as_str() {
-                "game.path" => {
-                    s.game = (!v.is_empty()).then(|| PathBuf::from(v));
-                    true
-                }
-                // earlier versions: their images, tried when no game is set; the language
-                // is the game's now
-                "game.disc" | "game.disc_italian" | "game.disc_english" => {
-                    if !v.is_empty() {
-                        s.earlier_games.push(PathBuf::from(v));
-                    }
-                    true
-                }
-                "game.language" => true,
+                // earlier versions: the game is found beside the program, its language is its own
+                "game.path" | "game.disc" | "game.disc_italian" | "game.disc_english" | "game.language" => true,
                 "display.mode" => match v.to_ascii_lowercase().as_str() {
                     "windowed" | "window" => Some(sr_render::window::WindowMode::Windowed),
                     "borderless" | "fullscreen" => Some(sr_render::window::WindowMode::Borderless),
@@ -673,17 +634,6 @@ impl Settings {
     }
 }
 
-/// The settings file's opening lines for the Screamer 2 build: its name, and the game's place
-/// (`S2\\` and `disc\\` beside the program; `path` is not used).
-fn screamer2_header(ini: &str) -> String {
-    let Some(at) = ini.find("path = ") else { return ini.to_string() };
-    let head = "; Screamer 2 settings. Edit while the game is not running.\n\
-                \n\
-                [game]\n\
-                ; not used: the game is S2\\ (the installed game, with S2_3DFX.EXE) and disc\\ (its CD image) beside the program\n";
-    format!("{head}{}", &ini[at..])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -696,30 +646,20 @@ mod tests {
         assert_eq!(s.to_ini(), d.to_ini());
     }
 
+    /// Files of earlier versions: read without warnings; what is gone is ignored and not written back.
     #[test]
-    fn the_game_and_earlier_keys() {
-        let (s, warn) = Settings::parse("[game]\npath = C:\\games\\sr\n");
-        assert!(warn.is_empty(), "{warn:?}");
-        assert_eq!(s.game.as_deref(), Some(Path::new("C:\\games\\sr")));
-        let (back, _) = Settings::parse(&s.to_ini());
-        assert_eq!(back.to_ini(), s.to_ini());
-        assert!(Settings::default().to_ini().contains("\npath = \n"));
-        // earlier versions' keys: read (by key name), never written back, no warnings
-        let (s, warn) = Settings::parse("[game]\nlanguage = English\ndisc_italian = C:\\cd\\Screamer Rally.mds\ndisc_english = D:\\en\\srally.cue\n");
-        assert!(warn.is_empty(), "{warn:?}");
-        assert_eq!(s.game, None);
-        assert_eq!(s.earlier_games, [Path::new("D:\\en\\srally.cue"), Path::new("C:\\cd\\Screamer Rally.mds")]);
-        assert!(!s.to_ini().lines().any(|l| l.starts_with("disc") || l.starts_with("language")));
-    }
-
-    #[test]
-    fn rally_gameplay_options_dropped() {
-        // files of earlier versions: read without warnings, ignored, not written back
-        let (s, warn) = Settings::parse("[gameplay]\nunlock_all = on\nconditions = night\nsimulation_rate = 50\n[controller]\nautopilot = LS\n");
+    fn earlier_versions_files() {
+        let old = "[game]\npath = C:\\games\\sr\nlanguage = English\ndisc = a.cue\ndisc_italian = b.mds\ndisc_english = D:\\en\\srally.cue\n\
+                   [graphics]\ndraw_distance = 300\n[gameplay]\nunlock_all = on\nconditions = night\nsimulation_rate = 50\n[controller]\nautopilot = LS\n";
+        let (s, warn) = Settings::parse(old);
         assert!(warn.is_empty(), "{warn:?}");
         assert_eq!(s.to_ini(), Settings::default().to_ini());
-        for word in ["gameplay", "unlock_all", "conditions", "simulation_rate", "autopilot", "Rally", "1997"] {
+        for word in ["[game]", "path =", "disc", "language", "draw_distance", "gameplay", "unlock_all", "conditions", "simulation_rate", "autopilot", "Rally", "1997"] {
             assert!(!s.to_ini().contains(word), "{word}");
+        }
+        for (v, modern) in [("glide", false), ("original", false), ("modern", true), ("claude", true), ("native", true)] {
+            let (s, warn) = Settings::parse(&format!("[graphics]\nrenderer = {v}\nvisibility = everything\n"));
+            assert!(warn.is_empty() && s.native_renderer == modern && s.visibility == 1, "{v}: {warn:?}");
         }
     }
 

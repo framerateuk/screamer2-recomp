@@ -263,12 +263,12 @@ pub fn build(s: &Settings, crt: &sr_crt::SharedCrt) -> Menu {
 
 /// Dim the options that have no effect with the current values of the ones they depend on.
 fn update_inactive(menu: &mut Menu) {
-    // the limit paces interpolated frames only (`interp` and `native::menus` read it then)
-    let interpolated = index(menu, "frame_rate") == 1;
+    // the limit paces interpolated frames only, and with VSync off (`interp::fps_cap`)
+    let limited = index(menu, "frame_rate") == 1 && index(menu, "vsync") == 0;
     // in 4:3 the picture is pillarboxed: there is no width for the menus' scenes to fill
     let wide = sr_render::Aspect::from_index(index(menu, "aspect")) != sr_render::Aspect::Classic4x3;
     if let Some(i) = menu.item_mut("fps_cap") {
-        i.inactive = !interpolated;
+        i.inactive = !limited;
     }
     if let Some(i) = menu.item_mut("wide_menus") {
         i.inactive = !wide;
@@ -319,7 +319,7 @@ pub fn apply(ctx: &Context, menu: &mut Menu) {
             }
             "mode" => {
                 s.window = [sr_render::window::WindowMode::Windowed, sr_render::window::WindowMode::Borderless, sr_render::window::WindowMode::Exclusive][index(menu, "mode").min(2)];
-                sr_render::window::set_mode(ctx.hwnd, crate::session_window_mode(s.window));
+                sr_render::window::set_mode(ctx.hwnd, s.window);
                 display = true;
             }
             "resolution" => {
@@ -346,6 +346,7 @@ pub fn apply(ctx: &Context, menu: &mut Menu) {
             "vsync" => {
                 s.vsync = index(menu, "vsync") == 1;
                 ctx.live.vsync.store(s.vsync, Relaxed);
+                sr_runtime::interp::set_vsync(s.vsync);
             }
             "frame_rate" => {
                 s.interpolate = index(menu, "frame_rate") == 1;
@@ -369,7 +370,7 @@ pub fn apply(ctx: &Context, menu: &mut Menu) {
             }
             "renderer" => {
                 s.native_renderer = index(menu, "renderer") == 1;
-                sr_runtime::native::frame::set_requested(crate::session_native_renderer(s.native_renderer));
+                sr_runtime::native::frame::set_requested(s.native_renderer);
             }
             "camera_collision" => {
                 s.camera_collision = index(menu, "camera_collision") == 1;
@@ -446,8 +447,6 @@ mod tests {
             assert!(ids.contains(&id), "{id} missing");
         }
         assert_eq!(ids.len(), 29);
-        // Screamer Rally's gameplay options are not Screamer 2's
-        assert!(!m.tabs.iter().any(|t| t.title == "Gameplay"));
         // every tab, every group open, without scrolling at 720p, 1080p and 2160p, 16:9 and 4:3
         for (w, h, scale) in [(1280, 720, 2), (960, 720, 2), (1920, 1080, 2), (1440, 1080, 2), (3840, 2160, 4), (2880, 2160, 4)] {
             let l = Layout::new(&m, w, h);
@@ -459,6 +458,7 @@ mod tests {
     fn dependent_options_dimmed() {
         let mut s = Settings::default();
         s.interpolate = false;
+        s.vsync = false;
         s.aspect = sr_render::Aspect::Classic4x3;
         let crt = sr_crt::CrtLive::new(Default::default(), None);
         let m = build(&s, &crt);
@@ -471,5 +471,8 @@ mod tests {
             assert!(!m.item("fps_cap").unwrap().inactive);
             assert!(!m.item("wide_menus").unwrap().inactive);
         }
+        // VSync paces the frames itself
+        s.vsync = true;
+        assert!(build(&s, &crt).item("fps_cap").unwrap().inactive);
     }
 }

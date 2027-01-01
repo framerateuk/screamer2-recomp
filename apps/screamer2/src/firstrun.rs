@@ -9,11 +9,6 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// Show a message box.
 pub fn message(text: &str, error: bool) {
-    message_as("Screamer 2", text, error);
-}
-
-/// A message box with its own caption.
-pub fn message_as(caption: &str, text: &str, error: bool) {
-    let (t, c) = (wide(text), wide(caption));
+    let (t, c) = (wide(text), wide(crate::NAME));
     unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), MB_OK | if error { MB_ICONERROR } else { MB_ICONINFORMATION }) };
 }

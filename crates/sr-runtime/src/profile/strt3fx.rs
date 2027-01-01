@@ -1,5 +1,6 @@
-//! `STRT3FX.EXE` (3dfx build, Italian CD). Addresses are link-time addresses as shown by
-//! `srtool dis`; see `docs/re/strt3fx.md`.
+//! Screamer Rally's `STRT3FX.EXE` (3dfx build, Italian CD), whose engine Screamer 2's 3dfx program shares: addresses
+//! are Rally's link-time addresses as shown by `srtool dis` (`docs/re/strt3fx.md`), turned into Screamer 2's by the
+//! address map (`s2_3dfx_map`).
 
 use crate::Machine;
 use crate::cpu::HookFrame;
@@ -110,10 +111,8 @@ pub fn install(m: &mut Machine) -> Result<(), String> {
             skipped += 1;
         }
     }
-    if m.img.xlat.is_some() {
-        for (link, bytes) in super::s2_3dfx::CLIPPER2_SEGMENT_SITES {
-            m.patch_segment_site(*link, bytes)?;
-        }
+    for (link, bytes) in super::s2_3dfx::CLIPPER2_SEGMENT_SITES {
+        m.patch_segment_site(*link, bytes)?;
     }
     crate::info!("segment emulation: {} sites patched, {skipped} skipped", m.seg_sites.len());
     let mut protect = crate::widescreen::protected(m);
@@ -378,8 +377,6 @@ fn rally_extras(m: &mut Machine) -> Result<(), String> {
     { let r = crate::native::polygons::install(m); m.soft("native::polygons::install", r)?; }
     let dd = std::env::var("SR_DRAW_DISTANCE").ok().and_then(|v| v.parse().ok()).unwrap_or(m.options.draw_distance);
     { let r = crate::widescreen::install_draw_distance(m, dd); m.soft("widescreen::install_draw_distance", r)?; }
-    // the visibility editor's game window (`--vis-editor` only; nothing installed otherwise)
-    { let r = crate::toolmode::install(m); m.soft("toolmode::install", r)?; }
     // interpolated frames: the main camera of each frame is taken when the HUD starts
     crate::interp::set_enabled(m.options.interpolate);
     crate::interp::set_fps_cap(m.options.fps_cap);
@@ -395,7 +392,6 @@ fn rally_extras(m: &mut Machine) -> Result<(), String> {
     // end of the race timer's tick wait (4f78e: call 504dc): the game starts its frame
     m.install_observer("frame start (interpolation)", 0x4f793, |m, _f, tramp| {
         m.interp.work_start = Some(std::time::Instant::now());
-        crate::toolmode::race_frame(m);
         crate::conditions::race_frame(m);
         crate::interp::log_objects(m);
         crate::native::race_frame(m);

@@ -205,8 +205,6 @@ fn lerp_objects(a: &[(u32, [i32; 7])], b: &[(u32, [i32; 7])], t: f32) -> Vec<(u3
 
 #[derive(Default)]
 pub struct Interp {
-    /// Drawing extra frames is switched on (settings).
-    pub enabled: bool,
     /// Time of the game's own frame per step, ms (diagnostics).
     pub game_ms: Vec<f32>,
     /// Running average of an extra frame's drawing time, s.
@@ -215,8 +213,6 @@ pub struct Interp {
     pub wait_ms: Vec<f32>,
     /// Time of each extra frame (draw to present), ms, with its game frame (diagnostics).
     pub extra_ms: Vec<(f32, u64)>,
-    /// Presents per second limit with VSync off (0 = none).
-    pub fps_cap: u32,
     pub guard: Guard,
     prev: Option<Step>,
     cur: Option<Step>,
@@ -230,8 +226,6 @@ pub struct Interp {
     /// ebx, ecx), as the game last set it up.
     mirror_camera: u32,
     pub mirror_view: (u32, u32, u32, u32),
-    /// When the hook last handed control back to the game.
-    last_return: Option<std::time::Instant>,
     /// When the game's frame started working (its tick wait ended).
     pub work_start: Option<std::time::Instant>,
     pub frames: u64,
@@ -271,9 +265,21 @@ pub fn set_fps_cap(cap: u32) {
     FPS_CAP.store(cap, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// The limit set (`native::menus` paces the menus' extra frames with it).
+static VSYNC: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// VSync is on: the display paces the frames, the limit does not apply.
+pub fn set_vsync(on: bool) {
+    VSYNC.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The limit in force (0 = none), also for the menus' extra frames (`native::menus`). None with VSync on: waiting for
+/// the limit and then for the display misses refreshes.
 pub fn fps_cap() -> u32 {
-    FPS_CAP.load(std::sync::atomic::Ordering::Relaxed)
+    limit(FPS_CAP.load(std::sync::atomic::Ordering::Relaxed), VSYNC.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+fn limit(cap: u32, vsync: bool) -> u32 {
+    if vsync { 0 } else { cap }
 }
 
 /// The camera pointer: the main view's camera structure while it is drawn (and at the
@@ -606,7 +612,7 @@ pub fn fill(m: &mut Machine) {
         end_extra_frames(m);
         return;
     }
-    let cap = FPS_CAP.load(std::sync::atomic::Ordering::Relaxed);
+    let cap = fps_cap();
     let cap_period = (cap > 0).then(|| std::time::Duration::from_secs_f64(1.0 / cap as f64));
     if cap_period.is_none() {
         m.interp.next_frame = None;
@@ -663,12 +669,16 @@ pub fn fill(m: &mut Machine) {
         }
     }
     end_extra_frames(m);
-    m.interp.last_return = Some(std::time::Instant::now());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn no_frame_limit_with_vsync() {
+        assert_eq!((limit(60, true), limit(60, false), limit(0, false)), (0, 60, 0));
+    }
 
     #[test]
     fn angles_take_the_short_way_round() {

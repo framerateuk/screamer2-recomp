@@ -1,7 +1,7 @@
-//! Native execution environment for the original Screamer Rally code.
+//! Native execution environment for the original code of Screamer 2's 3dfx program.
 //!
 //! The original 32-bit x86 machine code runs directly on the CPU. This crate provides
-//! everything around it that a 1997 DOS/4GW program expects: a loader, DOS, DPMI, the
+//! everything around it that a DOS/4GW program of 1997 expects: a loader, DOS, DPMI, the
 //! BIOS, I/O ports, interrupts, the file system (backed by the user's CD image), and the
 //! replacement of hardware-specific libraries at function level.
 //!
@@ -24,8 +24,6 @@ pub mod joystick;
 pub mod lod;
 pub mod log;
 pub mod pacing;
-/// The road's line (the computer's cars' line round the track).
-pub mod road;
 pub mod rumble;
 pub mod mem;
 pub mod native;
@@ -39,12 +37,10 @@ pub mod subpixel;
 pub mod sos_digi;
 pub mod services;
 pub mod time;
-pub mod toolmode;
 pub mod trap;
 pub mod ui2d;
 pub mod vfs;
 pub mod view;
-pub mod visedit;
 pub mod visibility;
 pub mod widescreen;
 
@@ -534,6 +530,9 @@ pub fn boot(mut cfg: Config) -> Result<u32, String> {
         };
         (Some(disc), vfs, exe)
     };
+    for n in disc.map_or(&[][..], |d| d.notes()) {
+        crate::warn!("CD image: {n}");
+    }
     let hash = sr_disc::sha256::hex(&sr_disc::sha256::sha256(&exe));
     let profile = profile::find(&hash).ok_or_else(|| format!("{} (sha256 {hash}) is not a supported executable", cfg.exe))?;
     info!("executable {} = {}", cfg.exe, profile.name);

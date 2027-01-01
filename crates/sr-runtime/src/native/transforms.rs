@@ -250,18 +250,6 @@ impl Affine {
         ];
         Affine { r: rt, t }
     }
-
-    /// 3 x 4, row-major (`Instance::transform` of the scene description).
-    pub fn to_3x4(&self) -> [f32; 12] {
-        let mut out = [0f32; 12];
-        for i in 0..3 {
-            for j in 0..3 {
-                out[i * 4 + j] = self.r[i][j] as f32;
-            }
-            out[i * 4 + 3] = self.t[i] as f32;
-        }
-        out
-    }
 }
 
 /// Model -> world of an object part: object at `pos` with angles `obj`, part placed by

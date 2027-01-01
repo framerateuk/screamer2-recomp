@@ -187,15 +187,6 @@ impl Material {
     pub fn blended(texture: Option<u32>, blend: Blend) -> Material {
         Material { texture, transparency: Transparency::Blended(blend), ..Default::default() }
     }
-    /// Environment-mapped reflection, blended over what is behind (car glass, chrome).
-    pub fn env_map(texture: u32, blend: Blend) -> Material {
-        Material {
-            texture: Some(texture),
-            transparency: Transparency::Blended(blend),
-            texgen: TexGen::Reflection { scale: [1.0, 1.0], offset: [0.0, 0.0] },
-            ..Default::default()
-        }
-    }
     /// Polygons lying on other surfaces (shadows, tyre marks, road markings): depth tested
     /// as if `pull` world units nearer, no depth written, drawn after the opaque surfaces.
     pub fn decal(texture: Option<u32>, transparency: Transparency, pull: f32) -> Material {
@@ -411,14 +402,6 @@ impl Transform {
     /// A translation.
     pub fn at(origin: [f64; 3]) -> Transform {
         Transform { origin, ..Transform::IDENTITY }
-    }
-
-    /// From the draft contract's row-major 3 x 4 matrix (translation in the last column).
-    pub fn from_3x4(m: [f32; 12]) -> Transform {
-        Transform {
-            basis: [m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10]],
-            origin: [m[3] as f64, m[7] as f64, m[11] as f64],
-        }
     }
 
     /// Apply to a model-space point (f64).

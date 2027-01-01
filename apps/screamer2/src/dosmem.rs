@@ -6,7 +6,7 @@
 //! fell back to virtual: correct, but every access a trap (issue #2). Windows maps the program's image first of all,
 //! so the program is linked at 90000h (build.rs) and the first thing in its code section is a 444 KB block of
 //! padding, 91000h-FFFFFh (the linker's /ORDER puts it first). `open` makes C0000h-FFFFFh of it read-write and
-//! zero: it is then part of the image in every process, on Windows and under Wine alike. (As Screamer Recomp's,
+//! zero: it is then part of the image in every process, on Windows and under Wine alike. (As in the Screamer program,
 //! which also has VGA memory at A0000h there.)
 
 use windows_sys::Win32::System::Memory::{PAGE_READWRITE, VirtualProtect};

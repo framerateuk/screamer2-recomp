@@ -3,11 +3,12 @@
 //! Screamer 2 (1996) for modern Windows and the Steam Deck.
 //!
 //! ```text
-//! Screamer2Recomp.exe [--folder S2 --disc disc\SCREAM2.cue] [--data DIR] [--exe S2_3DFX.EXE] [--log debug|trace]
+//! Screamer2Enhanced.exe [--folder S2 --disc disc\SCREAM2.cue] [--data DIR] [--exe S2_3DFX.EXE] [--log debug|trace]
 //! ```
 //!
-//! With no arguments it finds GOG's folder or the CD images beside it (`screamer2_beside`). `--data` is the folder that holds the game's writable drive C: (configuration, replays);
-//! it defaults to `data` next to the executable.
+//! With no arguments it finds GOG's folder or the CD images beside it (`screamer2_beside`). `--data` is the folder that
+//! holds the game's writable drive C: (configuration, saved progress, replays); it defaults to `data` next to the
+//! executable.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -30,36 +31,18 @@ pub fn log_info(s: &str) {
     log::write(Level::Info, format_args!("{s}"));
 }
 
-/// The window mode used for `mode` this session: in the visibility editor exclusive
-/// fullscreen is borderless instead (an exclusive window is minimised when the editor's
-/// window takes the focus), and with a single monitor the game is windowed, so that the
-/// editor's window fits beside it (the editor moves and sizes the game's window to the
-/// left part of the screen); the setting itself is kept.
-pub fn session_window_mode(mode: sr_render::window::WindowMode) -> sr_render::window::WindowMode {
-    use sr_render::window::WindowMode;
-    if !sr_runtime::visedit::tool_mode() || mode == WindowMode::Windowed {
-        return mode;
-    }
-    let monitors = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetSystemMetrics(windows_sys::Win32::UI::WindowsAndMessaging::SM_CMONITORS) };
-    if monitors <= 1 { WindowMode::Windowed } else { WindowMode::Borderless }
-}
-
-/// The renderer used this session for the setting `native`: the visibility editor's edits are
-/// drawn by the native renderer only, so the tool always uses it (the setting is kept).
-pub fn session_native_renderer(native: bool) -> bool {
-    native || sr_runtime::visedit::tool_mode()
-}
+/// The program's name: the window's title, message boxes.
+const NAME: &str = "Screamer 2 Enhanced";
 
 /// What Screamer 2 needs beside the program.
-const SCREAMER2_NEEDS: &str = "Screamer 2 runs from your own copy of the game. Put one of these next to Screamer2Recomp.exe (or unzip this program into it):\n\n\
+const SCREAMER2_NEEDS: &str = "Screamer 2 runs from your own copy of the game. Put one of these next to Screamer2Enhanced.exe (or unzip this program into it):\n\n\
     - GOG's Screamer 2 game folder, or\n\
     - your Screamer 2 CD image (.cue and .bin, .iso or .mds) and a Screamer Rally CD image (it has the 3dfx program).\n\n\
     See the README for the details.";
 
 struct Args {
     disc: Option<PathBuf>,
-    /// `--folder`: an installed game of the same engine run directly (Screamer 2), no first-run check;
-    /// `--disc` is then its CD, drive D:.
+    /// `--folder`: the installed game; `--disc` is then its CD, drive D:.
     folder: Option<PathBuf>,
     data: PathBuf,
     exe: String,
@@ -72,16 +55,14 @@ struct Args {
     input: Option<InputMode>,
     fullscreen: bool,
     aspect: Option<sr_render::Aspect>,
-    /// `--vis-editor`: the visibility editor (`docs/05-visibility-editor.md`).
-    vis_editor: bool,
-    /// Why Screamer 2 beside the program cannot run (the Screamer 2 build's message).
+    /// Why Screamer 2 beside the program cannot run (for the message).
     s2_problem: Option<String>,
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-    let mut a = Args { disc: None, folder: None, data: exe_dir.join("data"), exe: "S2_3DFX.EXE".into(), level: Level::Info, seconds: None, dump: None, filter: None, keys: None, pad: None, input: None, fullscreen: false, aspect: None, vis_editor: false, s2_problem: None };
+    let mut a = Args { disc: None, folder: None, data: exe_dir.join("data"), exe: "S2_3DFX.EXE".into(), level: Level::Info, seconds: None, dump: None, filter: None, keys: None, pad: None, input: None, fullscreen: false, aspect: None, s2_problem: None };
     while let Some(k) = it.next() {
         let mut val = || it.next().ok_or_else(|| format!("{k} needs a value"));
         match k.as_str() {
@@ -106,7 +87,6 @@ fn parse_args() -> Result<Args, String> {
             "--keys" => a.keys = Some(val()?),
             "--pad" => a.pad = Some(val()?),
             "--fullscreen" => a.fullscreen = true,
-            "--vis-editor" => a.vis_editor = true,
             "--aspect" => {
                 let v = val()?;
                 a.aspect = Some(sr_render::Aspect::parse(&v).ok_or_else(|| format!("unknown aspect {v} (auto, 16:9, 21:9, 32:9 or 4:3)"))?)
@@ -144,7 +124,7 @@ fn parse_args() -> Result<Args, String> {
 /// The 3dfx program `S2_3DFX.EXE` comes with GOG's release; otherwise it is taken from a file
 /// `S2_3DFX.EXE` beside the program or from a Screamer Rally CD image (Virgin's "Screamer 2
 /// Patch for 3D Cards" is on that CD in `\S2\`), checked by its SHA-256. A problem found is kept
-/// for the Screamer 2 build's message.
+/// for the message.
 fn screamer2_beside(exe_dir: &Path, a: &mut Args) {
     const EXE: &str = "S2_3DFX.EXE";
     let installed = |d: &Path| d.join("DATA").join("MAP1.DAT").is_file() && d.join("ANIMS").is_dir();
@@ -217,7 +197,7 @@ fn screamer2_beside(exe_dir: &Path, a: &mut Args) {
         }
     }
     if !exe_path.is_file() {
-        a.s2_problem = Some(format!("The 3dfx program {EXE} is missing: GOG's release has it, and so does the Screamer Rally CD. Put a Screamer Rally CD image (or the file {EXE}) next to Screamer2Recomp.exe."));
+        a.s2_problem = Some(format!("The 3dfx program {EXE} is missing: GOG's release has it, and so does the Screamer Rally CD. Put a Screamer Rally CD image (or the file {EXE}) next to Screamer2Enhanced.exe."));
         return;
     }
     if s2_disc.is_none() {
@@ -243,11 +223,6 @@ fn screamer2_patch_from(path: &Path) -> Result<Vec<u8>, String> {
     let bytes = fs.read_file(&entry).map_err(|e| e.to_string())?;
     screamer2_known(&bytes)?;
     Ok(bytes)
-}
-
-/// The window's title.
-fn game_title(_exe: &str) -> &'static str {
-    "Screamer 2"
 }
 
 /// Create the files the original installer and SETUP program would have written.
@@ -425,7 +400,7 @@ fn main() -> ExitCode {
         log::write(Level::Error, format_args!("no Screamer 2 game: {}", args.s2_problem.as_deref().unwrap_or("nothing found beside the program")));
         log::flush();
         let problem = args.s2_problem.clone().unwrap_or_else(|| "No Screamer 2 game found.".into());
-        firstrun::message_as("Screamer 2", &format!("{problem}\n\n{SCREAMER2_NEEDS}"), true);
+        firstrun::message(&format!("{problem}\n\n{SCREAMER2_NEEDS}"), true);
         return ExitCode::FAILURE;
     };
     // a settings file from an older version lacks the newer options: write it again (with
@@ -519,23 +494,6 @@ fn main() -> ExitCode {
     };
     let crt = sr_crt::CrtLive::new(settings.crt_live(), crt_pack);
     crt_menu::set_data(&args.data);
-    // the visibility editor (`docs/05-visibility-editor.md`): the game runs as its game window;
-    // edits are saved in (and, in normal play too, read from) <data>\visibility
-    sr_runtime::visedit::set_dir(args.data.clone());
-    #[cfg(feature = "vis-editor")]
-    if args.vis_editor {
-        sr_runtime::visedit::set_tool_mode(true);
-        log::write(Level::Info, format_args!("visibility editor: tool mode"));
-        // the editor window (crates/sr-viseditor): its own thread, window and Direct3D
-        // device; it opens next to the game's window and closing it leaves the game running
-        if let Err(e) = sr_viseditor::spawn() {
-            log::write(Level::Error, format_args!("visibility editor: cannot start the window: {e}"));
-        }
-    }
-    #[cfg(not(feature = "vis-editor"))]
-    if args.vis_editor {
-        log::write(Level::Warn, format_args!("--vis-editor: this build has no visibility editor (feature vis-editor)"));
-    }
     // the settings overlay (F12 / controller Back) and what its changes reach
     let overlay: sr_render::overlay::SharedMenu = Arc::new(Mutex::new(menu::build(&settings, &crt)));
     let menu_ctx: Arc<OnceLock<menu::Context>> = Arc::new(OnceLock::new());
@@ -649,18 +607,19 @@ fn main() -> ExitCode {
         sr_runtime::time::set_deterministic(true);
     }
     sr_render::window::init_dpi();
+    sr_runtime::interp::set_vsync(settings.vsync);
     sr_runtime::widescreen::MENUS_WIDE.store(settings.wide_menus, std::sync::atomic::Ordering::Relaxed);
     sr_runtime::visibility::set_mode(std::env::var("SR_VISIBILITY").ok().and_then(|v| v.parse().ok()).unwrap_or(settings.visibility));
     sr_runtime::conditions::set(std::env::var("SR_CONDITION").ok().and_then(|v| v.parse().ok()).unwrap_or(sr_runtime::conditions::GAME));
     sr_runtime::lod::set_forced(std::env::var("SR_DETAIL").map(|v| v != "0").unwrap_or(settings.max_detail));
     sr_runtime::subpixel::set_enabled(std::env::var("SR_PRECISE").map(|v| v != "0").unwrap_or(settings.precise_geometry));
     // graphics.renderer (SR_NATIVE=1 / 0 overrides it; read at each race start)
-    sr_runtime::native::frame::set_requested(session_native_renderer(settings.native_renderer));
+    sr_runtime::native::frame::set_requested(settings.native_renderer);
     // graphics.camera_collision (SR_CAMERA_COLLISION=1 / 0 overrides it)
     sr_runtime::native::camera::set_enabled(settings.camera_collision);
     let key_sink = Box::new(key_event.clone());
-    let mode = if args.fullscreen { sr_render::window::WindowMode::Borderless } else { session_window_mode(settings.window) };
-    let window = match sr_render::window::spawn(game_title(&args.exe), settings.width, settings.height, mode, key_sink) {
+    let mode = if args.fullscreen { sr_render::window::WindowMode::Borderless } else { settings.window };
+    let window = match sr_render::window::spawn(NAME, settings.width, settings.height, mode, key_sink) {
         Ok(w) => w,
         Err(e) => {
             log::write(Level::Error, format_args!("cannot create the window: {e}"));
@@ -704,34 +663,6 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    // the visibility editor: the player moves between the game's window (driving with the
-    // controller, which keeps reaching the game unfocused) and the editor's; a key held in the
-    // game's window when another window takes the focus never sees its release there: let go
-    // of the keys the game sees held
-    if sr_runtime::visedit::tool_mode() {
-        let (kb, hwnd) = (input.keyboard.clone(), window.hwnd);
-        std::thread::spawn(move || {
-            let mut front = true;
-            loop {
-                std::thread::sleep(std::time::Duration::from_millis(100));
-                let now = unsafe { windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow() } as isize == hwnd;
-                if front && !now {
-                    let mut held = 0;
-                    for (code, down) in kb.snapshot().iter().enumerate() {
-                        if *down {
-                            kb.scancode(code as u8 | 0x80);
-                            sr_runtime::events::push_scancode(code as u8 | 0x80);
-                            held += 1;
-                        }
-                    }
-                    if held > 0 {
-                        log::write(Level::Info, format_args!("visibility editor: the game's window lost the focus: {held} held key(s) let go"));
-                    }
-                }
-                front = now;
-            }
-        });
-    }
     // closing the window ends the game
     let closed = window.closed.clone();
     std::thread::spawn(move || {

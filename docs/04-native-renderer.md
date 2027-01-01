@@ -1,7 +1,7 @@
-# The Claude Renderer: design
+# The Modern Renderer: design
 
 The design of the renderer that replaces the 1997 3D drawing (in the program's settings:
-Graphics > Renderer > Claude Renderer, the default; "native renderer" in the code), how it
+Graphics > Renderer > Modern Renderer, the default; "native renderer" in the code), how it
 was built in waves, and what each wave verified.
 
 ## Goal

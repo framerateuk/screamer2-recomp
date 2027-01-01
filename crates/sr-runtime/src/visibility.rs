@@ -145,18 +145,10 @@ pub fn lists(m: &Machine) -> &[Vec<u32>] {
 }
 
 /// Copy the grid's lists of the world loaded now (once per track, as the cell set-up's
-/// observer does), for a reader that needs them before the first view is drawn (the
-/// visibility editor's map at a race's start). False: no grid or no list.
+/// observer does), before the first view is drawn. False: no grid or no list.
 pub fn refresh_lists(m: &mut Machine) -> bool {
     let rows = unsafe { mem::rd32(m.img.link(ROWS)) };
     rows != 0 && rows != u32::MAX && (m.visibility.key.0 == rows || mem::readable(rows, 4 * GRID as u32)) && unsafe { refresh(m, rows) }
-}
-
-/// The grid's lists of the world loaded now, read without keeping them (for the scene build,
-/// before [`refresh_lists`]); `None`: no grid.
-pub fn read_lists(m: &Machine) -> Option<Vec<Vec<u32>>> {
-    let rows = unsafe { mem::rd32(m.img.link(ROWS)) };
-    (rows != 0 && rows != u32::MAX && mem::readable(rows, 4 * GRID as u32)).then(|| unsafe { read_grid(rows) }.0)
 }
 
 /// Every cell's list of the grid at `rows`, and how many cells have one.

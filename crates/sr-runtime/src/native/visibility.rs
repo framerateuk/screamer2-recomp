@@ -234,28 +234,6 @@ impl StaticCells {
         t
     }
 
-    /// Per static: in a cell of `list` (visibility list entries `row << 16 | column`,
-    /// sorted: the visibility editor's effective list) inside `frustum_box` (the edited lists'
-    /// rule, [`Edited`]).
-    pub fn in_list(&self, n: usize, list: &[u32], frustum_box: &CellBox) -> Vec<bool> {
-        let mut t = vec![false; n];
-        for (&(r, c), v) in &self.by_cell {
-            if frustum_box.contains(r, c) && list.binary_search(&((r as u32) << 16 | c as u32)).is_ok() {
-                for &i in v {
-                    if let Some(x) = t.get_mut(i as usize) {
-                        *x = true;
-                    }
-                }
-            }
-        }
-        t
-    }
-
-    /// The statics of one cell (none: an empty slice).
-    pub fn in_cell(&self, cell: (u16, u16)) -> &[u32] {
-        self.by_cell.get(&cell).map_or(&[], |v| v.as_slice())
-    }
-
     /// Per static: drawn by the rule (before fading). `grounded`: add the grounded statics
     /// beyond the game's cells (false: the game's cells only, diagnostics).
     pub fn targets(&self, meta: &[StaticMeta], cells: &GameCells, view: &View, ext: f32, grounded: bool) -> Vec<bool> {
@@ -836,75 +814,6 @@ impl Backed {
     }
 }
 
-// ---------------------------------------------------------------------------------------
-// Edited lists (the visibility editor, `docs/05-visibility-editor.md`)
-
-/// The races' rule while the visibility editor's edits are active (`crate::visedit::edits_active`:
-/// in the tool, or for a track with saved edits), for one view: exactly the statics of the cells
-/// in the camera cell's effective list inside the frustum box ([`StaticCells::in_list`]), the
-/// target of each static's fade; no candidates, no GPU test. A static that starts being drawn
-/// while on screen fades in over [`FADE_STEPS`] (as [`Fader`] and [`Backed`]); one that stops
-/// while on screen fades out over [`FADE_OUT_STEPS`] (0.12 s, softer than a pop when the camera
-/// changes cell; an edit shows at once all the same); off screen both take their state at once.
-/// The fades run on the races' clock of simulation steps (interpolated frames between steps).
-#[derive(Clone, Debug, Default)]
-pub struct Edited {
-    fade: Vec<f32>,
-    /// The time of the last update (simulation steps).
-    t: Option<f64>,
-}
-
-impl Edited {
-    /// One drawn view at time `t` (simulation steps): the fades towards `target`; returns the
-    /// frame's `static_fade`. The first update (or a new scene) starts at the targets.
-    pub fn update(&mut self, target: &[bool], onscreen: &[bool], t: f64) -> Vec<u8> {
-        if self.fade.len() != target.len() {
-            self.fade = target.iter().map(|&b| b as u8 as f32).collect();
-            self.t = Some(t);
-        }
-        let dt = self.t.map_or(0.0, |t0| (t - t0).max(0.0));
-        self.t = Some(self.t.map_or(t, |t0| t0.max(t)));
-        let up = (dt / FADE_STEPS as f64) as f32;
-        let down = (dt / FADE_OUT_STEPS as f64) as f32;
-        self.fade
-            .iter_mut()
-            .zip(target)
-            .zip(onscreen)
-            .map(|((f, &drawn), &on)| {
-                let goal = drawn as u8 as f32;
-                *f = if !on {
-                    goal
-                } else if *f < goal {
-                    (*f + up).min(goal)
-                } else {
-                    (*f - down).max(goal)
-                };
-                if *f > 0.0 { ((*f * 255.0).round() as u8).max(1) } else { 0 }
-            })
-            .collect()
-    }
-}
-
-/// Blinking of the cell under the visibility editor's mouse (`crate::visedit::highlight`):
-/// full cycles per second (real time; virtual in deterministic runs).
-pub const BLINK_HZ: f64 = 3.5;
-
-/// The half period of the blinking at time `secs` in which the highlighted cell's statics show
-/// the opposite of their state (the other half: as drawn).
-pub fn blink_inverted(secs: f64) -> bool {
-    ((secs * BLINK_HZ * 2.0).floor() as i64).rem_euclid(2) == 0
-}
-
-/// The blinking's inverted half period for the statics `cell` (of one cell): drawn ones (any fade)
-/// hidden, hidden ones fully drawn (what a hidden sector holds).
-pub fn invert(fade: &mut [u8], cell: &[u32]) {
-    for &i in cell {
-        if let Some(f) = fade.get_mut(i as usize) {
-            *f = if *f > 0 { 0 } else { 255 };
-        }
-    }
-}
-
 /// The comparison rule (`SR_NATIVE_VIS=lists`): the wave-2 fades as drawn, with every drawn
 /// static beyond the designers' list on screen tested (the floating detector only).
 pub fn lists_backing(fade: &[u8], sets: &Sets) -> Vec<u8> {
@@ -1259,68 +1168,6 @@ mod tests {
         let rep = b.update(&w.sets(), 2.0);
         assert_eq!(rep.fade_outs.iter().map(|f| f.0).collect::<Vec<_>>(), vec![0]);
         assert_eq!(b.output(&w.sets()).1[1], 1 | BACKING_TEST1);
-    }
-
-    // ---- edited lists (the visibility editor) ----
-
-    #[test]
-    fn edited_lists_draw_exactly_the_list_inside_the_box() {
-        let m = vec![
-            meta((10, 10), false, [0.0, 0.0, -5000.0]),
-            meta((10, 11), false, [0.0, 0.0, -9000.0]),
-            meta((10, 11), false, [0.0, 0.0, -9500.0]),
-            meta((12, 30), false, [0.0, 0.0, -30000.0]), // in the list, outside the box
-            meta((11, 11), false, [0.0, 0.0, -7000.0]),  // in the box, not in the list
-        ];
-        let s = StaticCells::new(&m);
-        let e = |r: u32, c: u32| r << 16 | c;
-        let boxed = CellBox { row: 8, col: 8, rows: 6, cols: 6 };
-        // the effective list is sorted (visedit::Edits::effective)
-        let list = vec![e(10, 10), e(10, 11), e(12, 30)];
-        assert_eq!(s.in_list(m.len(), &list, &boxed), vec![true, true, true, false, false]);
-        assert_eq!(s.in_list(m.len(), &list, &WIDE), vec![true, true, true, true, false]);
-        assert_eq!(s.in_list(m.len(), &[], &WIDE), vec![false; 5]);
-        assert_eq!(s.in_cell((10, 11)), &[1, 2]);
-        assert!(s.in_cell((50, 50)).is_empty());
-    }
-
-    #[test]
-    fn edited_fades_in_on_screen_out_quickly_and_snap_off_screen() {
-        let mut e = Edited::default();
-        // the first update: the targets at once
-        assert_eq!(e.update(&[true, false, false], &[true, true, false], 10.0), vec![255, 0, 0]);
-        // 1 is added on screen: fades in over FADE_STEPS; 2 added off screen: at once; 0
-        // removed on screen: fades out over FADE_OUT_STEPS
-        let f = e.update(&[false, true, true], &[true, true, false], 11.0);
-        assert_eq!(f, vec![(255.0 * (1.0 - 1.0 / FADE_OUT_STEPS as f32)).round() as u8, 32, 255]);
-        // between steps (an interpolated frame) in between, and time never runs back
-        let f = e.update(&[false, true, true], &[true, true, false], 11.5);
-        assert!(f[1] > 32 && f[1] < 64, "{f:?}");
-        assert_eq!(e.update(&[false, true, true], &[true, true, false], 11.2), f);
-        let f = e.update(&[false, true, true], &[true, true, false], 11.0 + FADE_OUT_STEPS as f64);
-        assert_eq!(f[0], 0, "gone after FADE_OUT_STEPS");
-        assert!(f[1] > 0 && f[1] < 255);
-        let f = e.update(&[false, true, true], &[true, true, false], 11.0 + FADE_STEPS as f64);
-        assert_eq!(f, vec![0, 255, 255], "in after FADE_STEPS");
-        // leaving the screen while fading: at once
-        e.update(&[true, true, true], &[true, true, true], 20.0);
-        assert_eq!(e.update(&[true, true, true], &[false, true, true], 20.0)[0], 255);
-        // a new scene (another number of statics): the targets at once
-        assert_eq!(e.update(&[false, true], &[true, true], 30.0), vec![0, 255]);
-    }
-
-    #[test]
-    fn blinking_inverts_the_highlighted_cell_at_three_and_a_half_hertz() {
-        // half periods of 1 / 7 s: inverted, as drawn, inverted ...
-        assert!(blink_inverted(0.0) && blink_inverted(0.14));
-        assert!(!blink_inverted(0.15) && !blink_inverted(0.28));
-        assert!(blink_inverted(0.29));
-        let changes = (0..7000).filter(|&k| blink_inverted(k as f64 / 1000.0) != blink_inverted((k + 1) as f64 / 1000.0)).count();
-        assert_eq!(changes, 49, "7 changes per second");
-        // drawn (any fade) -> hidden, hidden -> fully drawn; other cells unchanged
-        let mut f = vec![255, 0, 40, 255, 0];
-        invert(&mut f, &[0, 1, 2, 99]);
-        assert_eq!(f, vec![0, 255, 0, 255, 0]);
     }
 
     #[test]
